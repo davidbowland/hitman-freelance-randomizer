@@ -40,11 +40,11 @@ struct ShowdownReading {
 
 enum class ShowdownStep {
     None,
-    Select,          // select the showdown now
-    ShowState,       // the selection took: set the safehouse's showdown state
-    AlreadySelected, // the player selected it first
-    NotTaken,        // the selection didn't show in time
-    Unreadable,      // a value needed can't be read
+    Select,           // select the showdown now
+    SetShowdownState, // the selection took: set the safehouse's showdown state
+    AlreadySelected,  // the player selected it first
+    NotTaken,         // the selection didn't show in time
+    Unreadable,       // a value needed can't be read
 };
 
 // When to select, for one safehouse visit. Every step but None and Select is the last one.
@@ -62,8 +62,8 @@ private:
     ShowdownStep Finish(ShowdownStep step);
 
     State m_State = State::Waiting;
-    std::optional<double> m_Ready; // seconds the showdown has been there to select; empty: it isn't
-    double m_SinceSelect = 0.0;
+    std::optional<double> m_ReadySeconds; // seconds the showdown has been there to select; empty: it isn't
+    double m_SecondsSinceSelect = 0.0;
 };
 
 // The index of the one true value; empty when none or several are true, or any is empty.

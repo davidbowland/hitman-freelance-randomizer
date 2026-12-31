@@ -99,7 +99,7 @@ TEST_CASE("showdown select: a selection seen before the showdown is active or lo
 
 TEST_CASE("showdown select: selects at most once, also when the player cancels it") {
     fr::ShowdownSelector selector = Selecting();
-    CHECK(selector.Next(kSelected, kPoll) == Step::ShowState);
+    CHECK(selector.Next(kSelected, kPoll) == Step::SetShowdownState);
     CHECK(selector.Done());
 
     CHECK(Run(selector, kReady, 30.0).empty());
@@ -124,11 +124,11 @@ TEST_CASE("showdown select: a showdown the player selected first is left alone")
     }
 }
 
-TEST_CASE("showdown select: the showdown state is shown only once the selection is seen") {
+TEST_CASE("showdown select: the showdown state is set only once the selection is seen") {
     fr::ShowdownSelector selector = Selecting();
     CHECK(selector.Next(kReady, 1.0) == Step::None);
     CHECK(selector.Next(kReady, 0.75) == Step::None);
-    CHECK(selector.Next(kSelected, kPoll) == Step::ShowState);
+    CHECK(selector.Next(kSelected, kPoll) == Step::SetShowdownState);
 }
 
 TEST_CASE("showdown select: a selection that doesn't show within two seconds wasn't taken") {
@@ -160,7 +160,7 @@ TEST_CASE("showdown select: an unreadable selection while confirming ends the vi
 
 TEST_CASE("showdown select: only the selection matters while confirming") {
     fr::ShowdownSelector selector = Selecting();
-    CHECK(selector.Next({std::nullopt, std::nullopt, true, std::nullopt}, kPoll) == Step::ShowState);
+    CHECK(selector.Next({std::nullopt, std::nullopt, true, std::nullopt}, kPoll) == Step::SetShowdownState);
 }
 
 TEST_CASE("showdown select: the showdown is the one location that is hot, or none") {

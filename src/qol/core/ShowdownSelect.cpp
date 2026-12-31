@@ -22,14 +22,14 @@ ShowdownStep ShowdownSelector::Wait(const ShowdownReading& reading, double secon
         return Finish(ShowdownStep::AlreadySelected);
 
     if (!showdown || *reading.mapOpen) {
-        m_Ready.reset();
+        m_ReadySeconds.reset();
         return ShowdownStep::None;
     }
 
     // The time before the first reading that finds it ready doesn't count.
-    m_Ready = m_Ready ? *m_Ready + seconds : 0.0;
+    m_ReadySeconds = m_ReadySeconds ? *m_ReadySeconds + seconds : 0.0;
 
-    if (*m_Ready < kShowdownSettleSeconds)
+    if (*m_ReadySeconds < kShowdownSettleSeconds)
         return ShowdownStep::None;
 
     m_State = State::Confirming;
@@ -41,10 +41,10 @@ ShowdownStep ShowdownSelector::Confirm(const ShowdownReading& reading, double se
         return Finish(ShowdownStep::Unreadable);
 
     if (*reading.anySelected)
-        return Finish(ShowdownStep::ShowState);
+        return Finish(ShowdownStep::SetShowdownState);
 
-    m_SinceSelect += seconds;
-    return m_SinceSelect < kShowdownConfirmSeconds ? ShowdownStep::None : Finish(ShowdownStep::NotTaken);
+    m_SecondsSinceSelect += seconds;
+    return m_SecondsSinceSelect < kShowdownConfirmSeconds ? ShowdownStep::None : Finish(ShowdownStep::NotTaken);
 }
 
 ShowdownStep ShowdownSelector::Finish(ShowdownStep step) {

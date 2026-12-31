@@ -170,7 +170,7 @@ void ShowdownSelect::Poll(Visit& p_Visit, double p_Seconds) {
     switch (s_Step) {
         case fr::ShowdownStep::None: return;
         case fr::ShowdownStep::Select: Select(p_Visit); return;
-        case fr::ShowdownStep::ShowState: ShowState(p_Visit); return;
+        case fr::ShowdownStep::SetShowdownState: SetShowdownState(p_Visit); return;
         case fr::ShowdownStep::AlreadySelected:
             LogTo(fr::topics::Safehouse, "showdown select: the showdown is selected already; left alone this visit");
             return;
@@ -302,7 +302,7 @@ void ShowdownSelect::Select(Visit& p_Visit) {
     LogTo(fr::topics::Safehouse, "showdown select: {}; sent SetTravelDestination", s_Target.what);
 }
 
-void ShowdownSelect::ShowState(const Visit& p_Visit) {
+void ShowdownSelect::SetShowdownState(const Visit& p_Visit) {
     if (const uint32_t s_Code = SendInputPin(p_Visit.showdownState, fr::kPinSetTrue))
         LogTo(fr::topics::Safehouse,
               "showdown select: the showdown is selected, but setting the safehouse's showdown state: {}",

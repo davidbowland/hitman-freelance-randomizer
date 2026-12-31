@@ -1,8 +1,8 @@
 #pragma once
 
-// Showdown selection (showdown_auto_select, on by default): when the showdown is the only mission left, the safehouse
-// selects its location as if the player picked it on the map, which stays closed. When to select and which location
-// are in qol/core/ShowdownSelect.h. Lines: "showdown select:" under log_safehouse, none with the setting off.
+// Showdown selection (showdown_auto_select, on by default): when the showdown is the only mission left, the mod selects
+// its location in the safehouse, as if the player picked it on the map, which stays closed. When to select and which
+// location are in qol/core/ShowdownSelect.h. Lines: "showdown select:" under log_safehouse, none with the setting off.
 //
 // In the Freelancer safehouse, at eLoading_ScenePlaying, the entities are looked up by id in the safehouse brick. While
 // the visit's selector runs, four of their bools are read every quarter second. To select, the location's transmitter
@@ -65,7 +65,7 @@ private:
     static void LogChange(Visit& p_Visit, const fr::ShowdownReading& p_Reading);
     static Target FindTarget(const Visit& p_Visit);
     static void Select(Visit& p_Visit);
-    static void ShowState(const Visit& p_Visit);
+    static void SetShowdownState(const Visit& p_Visit);
 
     bool m_On = false;
     std::optional<Visit> m_Visit; // empty outside the safehouse, with the setting off or with something missing
