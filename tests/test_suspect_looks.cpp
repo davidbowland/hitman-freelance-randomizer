@@ -8,6 +8,7 @@
 #include <limits>
 #include <optional>
 #include <set>
+#include <span>
 #include <string_view>
 #include <utility>
 #include <vector>
@@ -26,31 +27,69 @@ LookSet SetOf(std::initializer_list<Look> p_Looks) {
     return s_Set;
 }
 
-void CheckRows(float p_Width, float p_Height, const std::array<float, 4>& p_Measured) {
-    const fr::looks::MarkRows rows = fr::looks::MarkLayout(p_Width, p_Height, 4);
-    REQUIRE(rows.place == fr::looks::MarkPlace::Rows);
-    REQUIRE(rows.centers.size() == 4);
+// A rectangle on a screenshot, its edges in pixels.
+struct Box {
+    float left;
+    float top;
+    float right;
+    float bottom;
+};
 
-    for (size_t i = 0; i < 4; ++i) {
-        CAPTURE(i);
-        CHECK(std::abs(rows.centers[i].y - p_Measured[i]) <= 0.01f * p_Measured[i]);
-        CHECK(rows.centers[i].x > 0.841f * p_Width); // past the bars' end
-        CHECK(rows.centers[i].x + rows.diameter / 2 < p_Width);
-    }
+// The camera's HUD as measured on one screenshot, in pixels: its icons and the four corner brackets around the reticle.
+struct Hud {
+    float width;
+    float height;
+    std::array<Box, 3> tellIcons;
+    std::array<Box, 4> lookIcons;
+    std::array<Box, 4> brackets;
+};
+
+constexpr std::array<Hud, 3> kHuds {{
+    {1920.0f,
+     1080.0f,
+     {{{541, 430, 606, 493}, {541, 530, 606, 592}, {541, 629, 606, 692}}},
+     {{{1313, 357, 1378, 420}, {1313, 456, 1378, 519}, {1313, 556, 1378, 619}, {1313, 653, 1378, 716}}},
+     {{{654, 327, 702, 374}, {1219, 327, 1266, 374}, {654, 705, 702, 752}, {1219, 705, 1266, 752}}}},
+    {1280.0f, // the Steam Deck
+     800.0f,
+     {{{361, 327, 404, 369}, {361, 393, 404, 435}, {361, 459, 404, 502}}},
+     {{{876, 278, 919, 320}, {876, 344, 919, 386}, {876, 410, 919, 453}, {876, 475, 919, 518}}},
+     {{{437, 259, 468, 289}, {813, 259, 843, 289}, {437, 511, 468, 541}, {813, 511, 843, 541}}}},
+    {1264.0f,
+     774.0f,
+     {{{356, 314, 399, 356}, {356, 380, 399, 422}, {356, 445, 399, 488}}},
+     {{{865, 266, 908, 308}, {865, 331, 908, 373}, {865, 397, 908, 439}, {865, 461, 908, 503}}},
+     {{{431, 247, 462, 278}, {802, 247, 833, 278}, {431, 496, 462, 527}, {802, 496, 833, 527}}}},
+}};
+
+// Whether a mark, its outline included, touches a rectangle.
+bool Touches(const fr::looks::ScreenPoint& p_Center, float p_Diameter, float p_ViewHeight, const Box& p_Box) {
+    const fr::looks::MarkShape shape = fr::looks::ShapeOfMark(true, p_Center, p_Diameter, p_ViewHeight);
+    const float dx = p_Center.x - std::clamp(p_Center.x, p_Box.left, p_Box.right);
+    const float dy = p_Center.y - std::clamp(p_Center.y, p_Box.top, p_Box.bottom);
+    return std::hypot(dx, dy) <= shape.radius + shape.outline / 2;
 }
 
-// p_IconRows: the icons' middles, top to bottom; p_TextLeft: where the rows' leftmost text starts. Both in pixels.
-void CheckTells(float p_Width, float p_Height, const std::array<float, 3>& p_IconRows, float p_TextLeft) {
-    const fr::looks::MarkRows rows = fr::looks::TellLayout(p_Width, p_Height);
-    REQUIRE(rows.place == fr::looks::MarkPlace::Rows);
-    REQUIRE(rows.centers.size() == 3);
-    REQUIRE(rows.diameter > 0.0f);
+// Each mark level with its row's icon, and clear of every icon and bracket.
+void CheckBesideIcons(const Hud& p_Hud, const fr::looks::MarkRows& p_Rows, std::span<const Box> p_Icons) {
+    REQUIRE(p_Rows.place == fr::looks::MarkPlace::Rows);
+    REQUIRE(p_Rows.centers.size() == p_Icons.size());
+    REQUIRE(p_Rows.diameter > 0.0f);
 
-    for (size_t i = 0; i < 3; ++i) {
+    for (size_t i = 0; i < p_Icons.size(); ++i) {
         CAPTURE(i);
-        CHECK(std::abs(rows.centers[i].y - p_IconRows[i]) <= 4.0f);
-        CHECK(rows.centers[i].x - rows.diameter / 2 > 0.0f);
-        CHECK(rows.centers[i].x + rows.diameter / 2 < p_TextLeft);
+        const fr::looks::ScreenPoint& center = p_Rows.centers[i];
+        CHECK(std::abs(center.y - (p_Icons[i].top + p_Icons[i].bottom) / 2) <= 4.0f);
+
+        for (const std::span<const Box> boxes :
+             {std::span<const Box>(p_Hud.tellIcons), std::span<const Box>(p_Hud.lookIcons),
+              std::span<const Box>(p_Hud.brackets)}) {
+            for (const Box& box : boxes) {
+                CAPTURE(box.left);
+                CAPTURE(box.top);
+                CHECK_FALSE(Touches(center, p_Rows.diameter, p_Hud.height, box));
+            }
+        }
     }
 }
 
@@ -307,15 +346,18 @@ TEST_CASE("every look has its own uppercase name for the fallback list") {
     }
 }
 
-TEST_CASE("marks line up with the rows measured on the three screenshots") {
-    SUBCASE("1920 x 1080") {
-        CheckRows(1920.0f, 1080.0f, {388.0f, 487.0f, 587.0f, 684.0f});
-    }
-    SUBCASE("Steam Deck 1280 x 800") {
-        CheckRows(1280.0f, 800.0f, {298.0f, 364.0f, 430.0f, 496.0f});
-    }
-    SUBCASE("1264 x 774") {
-        CheckRows(1264.0f, 774.0f, {286.0f, 352.0f, 418.0f, 482.0f});
+TEST_CASE("look marks sit beside their icons, toward the reticle, touching no icon or bracket") {
+    for (const Hud& hud : kHuds) {
+        CAPTURE(hud.width);
+        const fr::looks::MarkRows rows = fr::looks::MarkLayout(hud.width, hud.height, 4);
+        CheckBesideIcons(hud, rows, hud.lookIcons);
+
+        // Between the reticle and the icon, and closer to the icon than one mark's width.
+        for (size_t i = 0; i < rows.centers.size(); ++i) {
+            CHECK(rows.centers[i].x > hud.width / 2);
+            CHECK(hud.lookIcons[i].left - rows.centers[i].x > 0.0f);
+            CHECK(hud.lookIcons[i].left - rows.centers[i].x < rows.diameter);
+        }
     }
 }
 
@@ -374,12 +416,17 @@ TEST_CASE("an unusable viewport gives nothing to draw, not the fallback") {
     CHECK(fr::looks::MarkLayout(1920.0f, 1080.0f, 0).place == MarkPlace::Nothing);
 }
 
-TEST_CASE("tell checks line up with the agenda and tell rows measured on two screenshots, left of their text") {
-    SUBCASE("1920 x 1080") {
-        CheckTells(1920.0f, 1080.0f, {461.0f, 561.0f, 660.0f}, 304.0f);
-    }
-    SUBCASE("Steam Deck 1280 x 800") {
-        CheckTells(1280.0f, 800.0f, {348.0f, 414.0f, 480.0f}, 192.0f);
+TEST_CASE("tell checks sit beside their icons, toward the reticle, touching no icon or bracket") {
+    for (const Hud& hud : kHuds) {
+        CAPTURE(hud.width);
+        const fr::looks::MarkRows rows = fr::looks::TellLayout(hud.width, hud.height);
+        CheckBesideIcons(hud, rows, hud.tellIcons);
+
+        for (size_t i = 0; i < rows.centers.size(); ++i) {
+            CHECK(rows.centers[i].x < hud.width / 2);
+            CHECK(rows.centers[i].x - hud.tellIcons[i].right > 0.0f);
+            CHECK(rows.centers[i].x - hud.tellIcons[i].right < rows.diameter);
+        }
     }
 }
 

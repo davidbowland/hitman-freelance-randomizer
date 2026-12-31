@@ -44,13 +44,13 @@ constexpr LookWord kLookWords[] {
 // The game's clue rows, measured on screenshots: fractions of the viewport.
 constexpr float kRowsCenterY = 0.496f;  // of h: the middle of the rows
 constexpr float kRowPitch = 0.0515f;    // of w: one row to the next
-constexpr float kMarkX = 0.856f;        // of w: just past the bars' end at 0.841 w
+constexpr float kMarkX = 0.670f;        // of w: between the frame's corner brackets and the icons
 constexpr float kMarkDiameter = 0.021f; // of w
 // The agenda and tell rows, left of the reticle, measured the same way.
 constexpr size_t kTellRows = 3;
 constexpr float kTellRowsCenterY = 0.519f; // of h: the middle row
 constexpr float kTellRowPitch = 0.0518f;   // of w
-constexpr float kTellMarkX = 0.131f;       // of w: just left of the longest row's bar, from 0.144 w
+constexpr float kTellMarkX = 0.331f;       // of w: between the icons and the frame's corner brackets
 // The aspect range the three screenshots span (1.600, 1.633, 1.778), with a hair of room for rounding.
 constexpr float kMinAspect = 1.60f - 0.001f;
 constexpr float kMaxAspect = 1.78f + 0.001f;

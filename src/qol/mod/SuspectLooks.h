@@ -2,7 +2,7 @@
 
 // Suspect look marks and tell checks (suspect_look_marks; the pure parts are qol/core/SuspectLooks.h, namespace
 // fr::looks, and qol/core/SuspectTells.h, namespace fr::tells). In a showdown, while 47 looks through the camera, the
-// game lists the leader's looks as clue rows; this puts a check or an X at the end of each row for the suspect in the
+// game lists the leader's looks as clue rows; this puts a check or an X beside each row's icon for the suspect in the
 // camera's reticle, or on screen shapes the rows were not measured on, a row of marks and clue names under the game's
 // STATUS line. The game lists the leader's agenda and tells too, on the left: a row there gets a check once the player
 // has seen the suspect in the reticle do it through the camera this showdown (never on the unmeasured screen shapes).

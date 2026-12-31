@@ -1,8 +1,8 @@
 #pragma once
 
 // Suspect look marks (setting suspect_look_marks; src/qol/mod/SuspectLooks.h): the pure part. In a showdown, while 47
-// looks through the camera, the game lists the leader's looks as clue rows; this puts a check or an X at the end of
-// each row for the suspect in the camera's reticle. Here: which looks a suspect has (their EVERGREEN_SUSPECT_IDENTITY_*
+// looks through the camera, the game lists the leader's looks as clue rows; this puts a check or an X beside each row's
+// icon for the suspect in the camera's reticle. Here: which looks a suspect has (their EVERGREEN_SUSPECT_IDENTITY_*
 // keywords), who the leader is, the clue list, the marks, where the marks and the tell checks (SuspectTells.h) go
 // on screen, a suspect's shape (world samples; the render thread projects them with the SDK's WorldToScreen, the only
 // projection) and whether it touches the reticle, which suspect the reticle picks, and the line-of-sight debounce.
@@ -160,12 +160,12 @@ bool UsableViewport(float p_Width, float p_Height);
 
 // What MarkLayout or TellLayout found.
 enum class MarkPlace : uint8_t {
-    Rows,     // marks beside the game's rows, at MarkRows::centers
+    Rows,     // marks beside the rows' icons, at MarkRows::centers
     Fallback, // a screen shape the rows were not measured on: draw FallbackLayout's row instead
     Nothing,  // nothing to draw: an unusable viewport, no rows, or (TellLayout) an unmeasured screen shape
 };
 
-// Where the marks go beside the game's rows, in pixels.
+// Where the marks go beside the icons of the game's rows, in pixels.
 struct MarkRows {
     MarkPlace place = MarkPlace::Nothing;
     FixedList<ScreenPoint, kMaxMarks> centers; // top row first; only with MarkPlace::Rows
@@ -173,15 +173,16 @@ struct MarkRows {
 };
 
 // The game's rows, measured on three screenshots (1920 x 1080, 1280 x 800, 1264 x 774): row i of n centered at
-// y = 0.496 h + (i - (n - 1) / 2) x 0.0515 w; the bars end at 0.841 w, so marks sit at 0.856 w, 0.021 w across.
+// y = 0.496 h + (i - (n - 1) / 2) x 0.0515 w. The marks, 0.021 w across, sit left of the icons (from 0.684 w), toward
+// the reticle, at 0.670 w: clear of them and of the corner brackets of the frame around the reticle (to 0.660 w).
 // Fallback outside aspect (w / h) 1.60 to 1.78, where the model is unmeasured; Nothing for an unusable viewport
 // (UsableViewport) or no rows. p_Rows: at most kMaxMarks.
 MarkRows MarkLayout(float p_Width, float p_Height, size_t p_Rows);
 
-// Where the tell checks (SuspectTells.h) go, left of the game's agenda and tell rows, measured on two screenshots
-// (1920 x 1080, 1280 x 800): row i of 3 centered at y = 0.519 h + (i - 1) x 0.0518 w, x = 0.131 w, just clear of the
-// longest row's bar ("HANDOVER MEETING"); as wide as MarkLayout's marks. Nothing outside MarkLayout's aspect range: the
-// fallback row has no room for them.
+// Where the tell checks (SuspectTells.h) go beside the game's agenda and tell rows, measured on the same screenshots:
+// row i of 3 centered at y = 0.519 h + (i - 1) x 0.0518 w. They sit right of the icons (to 0.316 w), toward the
+// reticle, at x = 0.331 w: clear of them and of the brackets (from 0.341 w); as wide as MarkLayout's marks. Nothing
+// outside MarkLayout's aspect range: the fallback row has no room for them.
 MarkRows TellLayout(float p_Width, float p_Height);
 
 // The fallback copy of the clue list: one row of n equal slots centered under the game's STATUS line. Each slot holds
