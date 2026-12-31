@@ -3,7 +3,8 @@
 // The pure part of the Randomizer's settings copies from the other mods, and the notice about them. The Randomizer keeps
 // what it needs to know in its own [migration] section.
 // At each game start, the values that changed since the last copy, against a snapshot per mod: from Freelancer
-// Essentials, and from Backup Investigations or Loud Footsteps (the small editions) while that one is off.
+// Essentials, from Backup Investigations or Loud Footsteps while that one is off, and from Personalized Timers, on or
+// off (the three small editions).
 // The Randomizer (RandomizerMod) reads the files and writes the copied values, the notice and the snapshots. No mod
 // writes, renames or deletes another's files.
 
@@ -70,25 +71,26 @@ struct SettingsCopyPlan {
 SettingsCopyPlan PlanSettingsCopy(std::string_view p_EssentialsIni, const SettingsSnapshot& p_Snapshot);
 
 // The [migration] flag an earlier release set once it had copied a small edition's settings, its only copy:
-// "backup_copied" or "footsteps_copied". Empty for the other editions. PlanSmallCopy reads it, then the Randomizer
-// removes it.
+// "backup_copied" or "footsteps_copied". Empty for the other editions, Personalized Timers included: no release set one
+// for it, and an empty key is never read, written or removed. PlanSmallCopy reads it, then the Randomizer removes it.
 std::string_view CopiedFlagKey(Edition p_Small);
 
-// The Randomizer's own switch for a small edition's feature, which the copy never writes: "backup_guard" or "footsteps".
-// Empty for the other editions.
+// The Randomizer's own switch for a small edition's feature, which the copy never writes: "backup_guard", "footsteps"
+// or "timed_objectives". Empty for the other editions.
 std::string_view RandomizerSwitchOf(Edition p_Small);
 
-// The small edition's rows the copy considers: its feature's rows (BackupRows or FootstepsRows), in its tab's order.
+// The small edition's rows the copy considers: its feature's rows (BackupRows, FootstepsRows or
+// TimedRows), in its tab's order.
 // Never `enabled`, where it works, the logs or the updater's keys; the Randomizer's own switches (RandomizerSwitchOf)
 // are not among a small edition's rows.
 std::vector<const SettingInfo*> SmallCopyableSettings(Edition p_Small);
-// The [migration] key holding a small edition's snapshot line: "backup_" or "footsteps_" + key. Empty for the other
-// editions.
+// The [migration] key holding a small edition's snapshot line: "backup_", "footsteps_" or "timers_" + key. Empty
+// for the other editions.
 std::string SmallSnapshotKey(Edition p_Small, std::string_view p_SettingKey);
 
 struct SmallCopyPlan {
     bool modOn = true;                                              // its own [settings] enabled
-    bool copies = false;                                            // the mod is off: its settings move over
+    bool copies = false;                                            // its settings move over (see below)
     std::vector<std::pair<std::string, std::string>> write;         // [settings] key, value as the small mod loads it
     std::vector<std::pair<std::string, std::string>> snapshotWrite; // [migration] SmallSnapshotKey(key), value
     std::vector<std::string> invalid;                               // values the row can't parse (key names only)
@@ -97,7 +99,8 @@ struct SmallCopyPlan {
 // The copy from a small edition, p_Small, given its settings file's text and its snapshot. Settings live in one place
 // at a time: while the mod runs (p_Loaded and its own enabled on, modOn as PlanSettingsCopy's essentialsOn) it keeps
 // them and nothing is copied (copies false). Once it is off (not loaded, or enabled off), copies is true and the plan
-// is PlanSettingsCopy's, for SmallCopyableSettings' rows alone (no `unknown`).
+// is PlanSettingsCopy's, for SmallCopyableSettings' rows alone (no `unknown`). Personalized Timers never runs beside an
+// active Randomizer (WorksOutsideFreelancer is false), so its copies is always true.
 // p_CopiedBefore (CopiedFlagKey is true: an earlier release copied once, with no snapshot), on or off: a row with no
 // loadable snapshot line is seeded, a snapshotWrite of the small mod's value and no write, so what that copy took (or
 // the player changed in the Randomizer since) isn't copied again. dropFlag: p_CopiedBefore, and every row its
@@ -176,8 +179,8 @@ struct MigrationNoticeCopy {
     std::string title;
     std::string body;
 };
-// CopiedSmall adds a sentence for each switched-off mod, naming the switch by its label in the Settings tab. None: empty
-// title and body.
+// CopiedSmall says the mods are off, unless Personalized Timers, which may be on, is among them. It adds a sentence for
+// each switched-off mod, naming the switch by its label in the Settings tab. None: empty title and body.
 MigrationNoticeCopy MigrationNoticeText(const MigrationNoticeState& p_State);
 
 // Whether the game is starting, so the settings copy may run (assumption A5). At a normal start the game's first

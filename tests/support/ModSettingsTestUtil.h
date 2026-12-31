@@ -19,7 +19,8 @@
 
 namespace fr::test {
 
-inline constexpr std::array kEditions {Edition::Randomizer, Edition::Essentials, Edition::Backup, Edition::Footsteps};
+inline constexpr std::array kEditions {Edition::Randomizer, Edition::Essentials, Edition::Backup, Edition::Footsteps,
+                                       Edition::Timers};
 
 inline const ModSettings& SettingsOf(Edition p_Edition) {
     switch (p_Edition) {
@@ -27,6 +28,7 @@ inline const ModSettings& SettingsOf(Edition p_Edition) {
         case Edition::Essentials: return EssentialsSettings();
         case Edition::Backup: return BackupSettings();
         case Edition::Footsteps: return FootstepsSettings();
+        case Edition::Timers: return TimersSettings();
     }
 
     return RandomizerSettings();

@@ -218,7 +218,8 @@ struct ReportContext {
     std::string map;                          // the current or last map, as WhereText gives it; empty when unknown
     bool freelancerMission = false;
     std::string scene; // that map's scene path; reported for a campaign or escalation mission
-    // The current or last scene's; reported by the small editions (IsSmallEdition), in place of freelancerMission.
+    // The current or last scene's; reported by the editions that work outside Freelancer
+    // (WorksOutsideFreelancer), in place of freelancerMission.
     MissionKind missionKind = MissionKind::None;
     LocalTime localTime {};   // when the report was made
     int utcOffsetMinutes = 0; // local time minus UTC
@@ -234,7 +235,8 @@ struct ReportContext {
 // mission). Empty when p_Scene is empty.
 std::string WhereText(std::string_view p_Scene, bool p_FreelancerMission, MissionKind p_Kind);
 
-// "campaign", "escalation", "Freelancer", or "none" (a mission type the small editions don't run in, or no mission).
+// "campaign", "escalation", "Freelancer", or "none" (a mission type Backup Investigations and Loud
+// Footsteps don't run in, or no mission).
 std::string_view MissionKindText(MissionKind p_Kind);
 
 // "UTC-05:00", "UTC+05:30".
@@ -242,9 +244,9 @@ std::string UtcOffsetText(int p_Minutes);
 
 // report.txt: "<displayName> bug report", the description (trimmed; "(no description given)" when empty), then the
 // context: "<displayName>: <version>", SDK, platform, map (with a "Scene:" line for a campaign or escalation
-// mission), whether it was a Freelancer mission (or, in the small editions, its mission kind), the local time
-// with its UTC offset, the range with its span, the settings (the edition's rows, in its Settings tab's order),
-// and the other mods. The description is kept as the player wrote it, as the form link has it; the context goes
+// mission), whether it was a Freelancer mission (or, in Backup Investigations and Loud Footsteps, its mission kind),
+// the local time with its UTC offset, the range with its span, the settings (the edition's rows, in its Settings tab's
+// order), and the other mods. The description is kept as the player wrote it, as the form link has it; the context goes
 // through Redact with no user name.
 std::string ReportText(const ReportContext& p_Context, std::string_view p_Description, ReportRange p_Range,
                        std::string_view p_Span);

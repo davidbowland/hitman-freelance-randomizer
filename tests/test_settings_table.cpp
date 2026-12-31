@@ -1099,9 +1099,12 @@ TEST_CASE("settings table: every checkbox list is A-Z by label") {
         }
 
         // The lists are found: Logs, Free items, Footsteps, ... in the Randomizer; Free items, Weapons, Missions &
-        // Objectives, Safehouse and Logs in Essentials; Where it works in the small editions (a broken walk would
-        // pass vacuously).
-        CHECK(lists >= (e == fr::Edition::Randomizer ? 10u : e == fr::Edition::Essentials ? 5u : 1u));
+        // Objectives, Safehouse and Logs in Essentials; Where it works in the small editions that have it (a
+        // broken walk would pass vacuously). Personalized Timers has no list of checkboxes.
+        CHECK(lists >= (e == fr::Edition::Randomizer    ? 10u
+                        : e == fr::Edition::Essentials  ? 5u
+                        : fr::WorksOutsideFreelancer(e) ? 1u
+                                                        : 0u));
         // Every pinned row exists and ends a real list (a stale or misplaced pin fails here).
         CHECK(pinnedSeen == pinnedLast.size());
         CHECK(pinnedFirstSeen == pinnedFirst.size());
@@ -1126,7 +1129,9 @@ TEST_CASE("settings table: every checkbox list is A-Z by label") {
 
         // The small editions have no testing tools.
         if (fr::IsSmallEdition(e)) {
-            CHECK(checkSortedSwitches(fr::groups::Places) > 1);
+            if (fr::WorksOutsideFreelancer(e))
+                CHECK(checkSortedSwitches(fr::groups::Places) > 1);
+
             continue;
         }
 
@@ -1195,6 +1200,14 @@ TEST_CASE("settings table: Loud Footsteps' rows, in the order its tab shows them
                                                                            "footsteps_walk_range",
                                                                            "log_ai_difficulty",
                                                                            "log_missions"});
+}
+
+TEST_CASE("settings table: Personalized Timers' rows, in the order its tab shows them") {
+    CHECK(KeysOf(fr::Edition::Timers) ==
+          std::vector<std::string_view> {"enabled", "check_for_updates", "update_channel", "auto_update",
+                                         "timed_trial_base", "timed_trial_per_target", "timed_get_disguises",
+                                         "timed_hide_and_seek", "timed_silent_takedown", "timed_pacify_suspects",
+                                         "timed_pace", "timed_pace_percent", "log_missions"});
 }
 
 TEST_CASE("settings table: the small editions draw a range or chance under a switch they have") {
@@ -1291,9 +1304,13 @@ TEST_CASE("settings table: the small editions' sections") {
 
     CHECK(drawn(fr::Edition::Backup) == Groups {&G::General, &G::Places, &G::Backup, &G::Logs});
     CHECK(drawn(fr::Edition::Footsteps) == Groups {&G::General, &G::Places, &G::Footsteps, &G::Logs});
+    CHECK(drawn(fr::Edition::Timers) == Groups {&G::General, &G::TimedObjectives, &G::Logs});
 
-    // The other editions never show the places.
-    for (const fr::Edition e : kQolEditions) {
+    // The editions that run in Freelancer alone never show the places.
+    for (const fr::Edition e : kEditions) {
+        if (fr::WorksOutsideFreelancer(e))
+            continue;
+
         CAPTURE(e);
         CHECK(SettingSectionOf(SettingsOf(e), G::Places) == nullptr);
         CHECK(fr::SettingSectionGroups(SettingsOf(e), fr::sections::Places).empty());
@@ -1314,6 +1331,17 @@ TEST_CASE("settings table: the small editions' words don't name what they lack")
                 CHECK(fr::SettingLabel(SettingsOf(e), *info).find(word) == std::string_view::npos);
                 CHECK(fr::SettingHelp(SettingsOf(e), *info).find(word) == std::string_view::npos);
             }
+        }
+    }
+
+    // Personalized Timers' update card never shows in the safehouse, and it has no random limits.
+    for (const fr::SettingInfo* info : SettingsOf(fr::Edition::Timers).rows) {
+        CAPTURE(info->key);
+
+        for (const std::string_view word : {"safehouse", "random", "Randomizer"}) {
+            CAPTURE(word);
+            CHECK(fr::SettingLabel(SettingsOf(fr::Edition::Timers), *info).find(word) == std::string_view::npos);
+            CHECK(fr::SettingHelp(SettingsOf(fr::Edition::Timers), *info).find(word) == std::string_view::npos);
         }
     }
 
@@ -1342,11 +1370,11 @@ TEST_CASE("settings table: each owner's rows are the same rows in every mod that
     };
 
     const std::vector<Owner> owners {
-        {"core", fr::CoreRows(), {E::Randomizer, E::Essentials, E::Backup, E::Footsteps}},
+        {"core", fr::CoreRows(), {E::Randomizer, E::Essentials, E::Backup, E::Footsteps, E::Timers}},
         {"AI log", fr::AiLogRows(), {E::Randomizer, E::Essentials, E::Footsteps}},
         {"places", fr::PlaceRows(), {E::Backup, E::Footsteps}},
         {"quality of life", fr::QolRows(), {E::Randomizer, E::Essentials}},
-        {"timed objectives", fr::TimedRows(), {E::Randomizer}},
+        {"timed objectives", fr::TimedRows(), {E::Randomizer, E::Timers}},
         {"backup", fr::BackupRows(), {E::Randomizer, E::Backup}},
         {"footsteps", fr::FootstepsRows(), {E::Randomizer, E::Footsteps}},
         {"Randomizer", fr::RandomizerRows(), {E::Randomizer}},
@@ -1362,8 +1390,9 @@ TEST_CASE("settings table: each owner's rows are the same rows in every mod that
 
             for (const E e : kEditions) {
                 CAPTURE(e);
-                // The Randomizer has Random gear slots instead.
-                const bool has = owner.mods.contains(e) && !(info.key == "gear_slots" && e == E::Randomizer);
+                // The Randomizer has Random gear slots instead, and Personalized Timers' Mod enabled is its switch.
+                const bool has = owner.mods.contains(e) && !(info.key == "gear_slots" && e == E::Randomizer) &&
+                                 !(info.key == "timed_objectives" && e == E::Timers);
                 // One row, so one key, type, default and choices: the ini text means the same in every mod.
                 CHECK(fr::FindSetting(SettingsOf(e), info.key) == (has ? &info : nullptr));
                 held[e] += has;
@@ -1606,6 +1635,12 @@ TEST_CASE("settings table: Essentials names its own log rows and log file") {
         fr::SettingGroupIntro(SettingsOf(fr::Edition::Randomizer), fr::groups::Logs);
     CHECK(essentialsIntro.find("loadout") == std::string_view::npos);
     CHECK(essentialsIntro.find("syndicate") == std::string_view::npos);
+    // Only a mod that keeps win times warns about them; Backup Investigations' log holds none.
+    for (const fr::Edition e : {fr::Edition::Essentials, fr::Edition::Backup, fr::Edition::Footsteps})
+        CHECK(fr::SettingGroupIntro(SettingsOf(e), fr::groups::Logs).find("win times") == std::string_view::npos);
+
+    CHECK(fr::SettingGroupIntro(SettingsOf(fr::Edition::Timers), fr::groups::Logs).find("win times") !=
+          std::string_view::npos);
     CHECK(randomizerIntro.find("loadouts") != std::string_view::npos);
     CHECK(randomizerIntro.find("syndicate seeds") != std::string_view::npos);
 }
@@ -1636,7 +1671,7 @@ TEST_CASE("settings table: Put gear away is a drop-down whose every choice the m
         CHECK(SettingSectionOf(SettingsOf(e), fr::DisplayGroup(SettingsOf(e), *row)) == &fr::sections::Safehouse);
     }
 
-    for (const fr::Edition e : {fr::Edition::Backup, fr::Edition::Footsteps})
+    for (const fr::Edition e : {fr::Edition::Backup, fr::Edition::Footsteps, fr::Edition::Timers})
         CHECK(fr::FindSetting(SettingsOf(e), "put_gear_away") == nullptr);
 
     const fr::SettingInfo& row = *fr::FindSetting("put_gear_away");

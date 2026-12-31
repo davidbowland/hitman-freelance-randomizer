@@ -14,6 +14,7 @@ constexpr std::array<EditionInfo, kEditionCount> kEditions {{
     {Edition::Essentials, "Freelancer Essentials", "FreelancerEssentials", "essentials-manifest.json"},
     {Edition::Backup, "Backup Investigations", "BackupInvestigations", "backup-manifest.json"},
     {Edition::Footsteps, "Loud Footsteps", "LoudFootsteps", "footsteps-manifest.json"},
+    {Edition::Timers, "Personalized Timers", "PersonalizedTimers", "timers-manifest.json"},
 }};
 
 static_assert([] {
@@ -33,6 +34,10 @@ const EditionInfo& EditionOf(Edition edition) {
 }
 
 bool IsSmallEdition(Edition edition) {
+    return WorksOutsideFreelancer(edition) || edition == Edition::Timers;
+}
+
+bool WorksOutsideFreelancer(Edition edition) {
     return edition == Edition::Backup || edition == Edition::Footsteps;
 }
 
@@ -44,8 +49,12 @@ bool PeerRandomizerActive(bool p_Loaded, std::optional<bool> p_Export) {
     return p_Loaded && p_Export.value_or(true);
 }
 
+bool UpdateCardInSafehouse(Edition edition) {
+    return !IsSmallEdition(edition);
+}
+
 bool IsUpdateCardScene(Edition built, bool p_Safehouse, bool p_MainMenu, bool p_RunsHere) {
-    if (!IsSmallEdition(built))
+    if (UpdateCardInSafehouse(built))
         return p_Safehouse;
 
     return !p_Safehouse && (p_MainMenu || p_RunsHere);

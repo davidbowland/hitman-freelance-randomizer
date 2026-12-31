@@ -92,4 +92,22 @@ std::optional<std::string> CoreStartValue(std::string_view key) {
     return at->value(Config {});
 }
 
+SettingTimingWords SmallLoadWords() {
+    return {SettingApplies::NextLoad,
+            "at the next mission start or restart",
+            "the next mission start or restart",
+            "next mission",
+            {}};
+}
+
+SettingIntroOverride SmallLogsIntro(std::string_view modName, std::string_view alwaysWritten, std::string_view holds) {
+    const std::string file = std::string(modName) + ".log";
+    return {&groups::Logs,
+            "What the mod did, and why it did nothing when it didn't, goes into the log file, " + file +
+                ", next to the mod. Turn a log setting off to leave its lines out; nothing in the game changes. Some "
+                "lines are always written: the mod loading, the settings it read, " +
+                std::string(alwaysWritten) + "and errors. The log holds " + std::string(holds) +
+                ": check it before you share it."};
+}
+
 } // namespace fr

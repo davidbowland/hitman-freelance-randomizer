@@ -33,8 +33,9 @@ void fr::SetRandomizerActive(bool p_Active) {
     g_RandomizerActive.store(p_Active);
 }
 
-// Freelancer Essentials asks this (FindPeer, any thread): true pauses it. A Randomizer from before Essentials has no
-// such export, and Essentials pauses for it too.
+// The other mods ask this (FindPeer, any thread): true pauses Freelancer Essentials and Personalized Timers, and leaves
+// Freelancer to the Randomizer in Backup Investigations and Loud Footsteps. A Randomizer from before Essentials has no
+// such export, and counts as active.
 extern "C" __declspec(dllexport) bool FrRandomizerActive() {
     return g_RandomizerActive.load();
 }

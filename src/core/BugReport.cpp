@@ -1059,7 +1059,7 @@ std::string ReportText(const ReportContext& p_Context, std::string_view p_Descri
     if (IsCampaignOrEscalation(p_Context.missionKind) && !p_Context.scene.empty())
         s_Out += "Scene: " + p_Context.scene + "\n";
 
-    if (IsSmallEdition(p_Context.edition))
+    if (WorksOutsideFreelancer(p_Context.edition))
         s_Out += "Mission kind: " + std::string(MissionKindText(p_Context.missionKind)) + "\n";
     else
         s_Out += std::string("Freelancer mission: ") + (p_Context.freelancerMission ? "yes" : "no") + "\n";

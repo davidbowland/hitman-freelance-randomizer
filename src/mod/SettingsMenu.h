@@ -78,8 +78,8 @@ public:
     // p_Live: the mod reads the ini again at the next scene load (false while
     // the mod is disabled: everything waits for a restart).
     void Draw(bool p_Live); // render thread
-    // Render thread: the update switches alone (the General rows that apply at once), for a paused Freelancer
-    // Essentials' window. p_Live as Draw's.
+    // Render thread: the update switches alone (the General rows that apply at once), for a paused mod's
+    // window. p_Live as Draw's.
     void DrawUpdateRows(bool p_Live);
 
     // Render thread, while Draw runs (for the extension). The text of p_Info this frame (its default when the

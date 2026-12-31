@@ -74,6 +74,12 @@ TEST_CASE(
         // A mission the edition doesn't run in.
         CHECK_FALSE(fr::IsUpdateCardScene(e, false, false, false));
     }
+
+    // Personalized Timers, paused (it runs nowhere) or not: at the main menu, never in the safehouse.
+    for (const bool runsHere : {false, true}) {
+        CHECK(fr::IsUpdateCardScene(fr::Edition::Timers, false, true, runsHere));
+        CHECK_FALSE(fr::IsUpdateCardScene(fr::Edition::Timers, true, false, runsHere));
+    }
 }
 
 TEST_CASE("edition: loaded small editions' update cards follow one another, and every card shows") {
@@ -97,10 +103,11 @@ TEST_CASE("edition: loaded small editions' update cards follow one another, and 
                     peers.push_back(kEditions[j]);
             }
 
-            // No active Randomizer: Essentials runs, or the Randomizer is off and shows no card.
+            // No active Randomizer: Essentials and Personalized Timers run, or the Randomizer is off and shows no card.
             const double delay = fr::UpdateCardDelaySeconds(kEditions[i], peers, card, false);
             CHECK(delay >= 0.0);
-            // An active Randomizer changes only a paused Essentials' wait.
+            // An active Randomizer changes only a paused Essentials' wait: a paused Personalized Timers' card is at the
+            // main menu, where the Randomizer's never are.
             if (kEditions[i] != fr::Edition::Essentials)
                 CHECK(fr::UpdateCardDelaySeconds(kEditions[i], peers, card, true) == delay);
 
@@ -111,6 +118,9 @@ TEST_CASE("edition: loaded small editions' update cards follow one another, and 
                 // Their cards show in the safehouse only, where a small edition's never does: no wait.
                 CHECK(delay == 0.0);
             }
+
+            // The two places never mix.
+            CHECK(fr::IsUpdateCardScene(kEditions[i], true, false, false) != fr::IsSmallEdition(kEditions[i]));
         }
 
         std::sort(smallCards.begin(), smallCards.end());

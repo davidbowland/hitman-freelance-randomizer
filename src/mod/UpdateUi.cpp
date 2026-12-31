@@ -59,15 +59,19 @@ bool FreelancerMod::ReleaseIsOlder(const UpdateShared& p_Update) const {
 // check still running when the player leaves that scene waits for the next one. The mod's card (the Randomizer's
 // migration notice) goes first: this one is picked after it ends. A disabled Randomizer beside a loaded Freelancer
 // Essentials draws none. A paused Essentials posts its card once the active Randomizer says its cards are over
-// (FrRandomizerCardsDone; an older Randomizer: after the fixed delay fr::UpdateCardDelaySeconds gives). Loud Footsteps
-// beside Backup Investigations posts its card once Backup Investigations' is gone (fr::UpdateCardDelaySeconds), as
-// both pick theirs as the same scene starts. A small mod's card never shows in the safehouse, the other two's only
-// there (fr::IsUpdateCardScene).
+// (FrRandomizerCardsDone; an older Randomizer: after the fixed delay fr::UpdateCardDelaySeconds gives). A small
+// mod posts its card once those of the small mods before it are gone (fr::UpdateCardDelaySeconds), as they all pick
+// theirs as the same scene starts. A small mod's card never shows in the safehouse, the other two's only there
+// (fr::IsUpdateCardScene), so a paused Personalized Timers doesn't wait for the Randomizer's.
 void FreelancerMod::CheckUpdateNotice() {
+    // The active Randomizer's cards show in the same place: only then does a paused mod wait for them.
+    const bool s_InSafehouse = fr::UpdateCardInSafehouse(fr::BuiltEdition());
+    const bool s_AfterRandomizer = m_Paused.load() && s_InSafehouse;
+
     if (m_UpdateNoticeWait) {
         // A paused Essentials asks the active Randomizer whether its cards are done (one from before that answer
         // can't say: the fixed delay counts).
-        const std::optional<bool> s_PeerDone = m_Paused.load() ? PeerRandomizerCardsDone() : std::nullopt;
+        const std::optional<bool> s_PeerDone = s_AfterRandomizer ? PeerRandomizerCardsDone() : std::nullopt;
 
         if (m_UpdateNoticeWait->Due(ImGui::GetTime(), s_PeerDone, m_CardScenePlaying.load())) {
             m_UpdateNoticeWait.reset();
@@ -99,7 +103,6 @@ void FreelancerMod::CheckUpdateNotice() {
     if (*s_Notice == fr::UpdateNotice::None)
         return;
 
-    const bool s_AnyScene = m_Mod->RunsOutsideFreelancer(); // else only the safehouse
     // Looked up only now, once a session: every start-up mod has loaded.
     const double s_Delay =
         fr::UpdateCardDelaySeconds(fr::BuiltEdition(), LoadedPeers(), kUpdateNoticeSeconds, m_Paused.load());
@@ -117,11 +120,11 @@ void FreelancerMod::CheckUpdateNotice() {
 
     constexpr std::array<const char*, 5> kNames {"none", "update available", "installed, restart to use it", "updated",
                                                  "needs attention"};
-    Log("updates: {}: {} ({}){}", s_AnyScene ? "notice" : "safehouse notice", kNames[static_cast<size_t>(*s_Notice)],
+    Log("updates: {}: {} ({}){}", s_InSafehouse ? "safehouse notice" : "notice", kNames[static_cast<size_t>(*s_Notice)],
         m_UpdateNoticeVersion,
-        s_Delay <= 0.0    ? std::string()
-        : m_Paused.load() ? std::string(": card once Freelancer Randomizer's cards are gone")
-                          : fmt::format(": card in {:.0f} s, after another mod's", s_Delay));
+        s_Delay <= 0.0      ? std::string()
+        : s_AfterRandomizer ? std::string(": card once Freelancer Randomizer's cards are gone")
+                            : fmt::format(": card in {:.0f} s, after another mod's", s_Delay));
 }
 
 void FreelancerMod::UpdateCardState(fr::SessionCards& p_Cards) {

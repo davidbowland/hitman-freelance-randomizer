@@ -26,6 +26,7 @@ using fr::MigrationNotice;
 using fr::MigrationNoticeState;
 
 const fr::SettingsSnapshot kNoSnapshot;
+constexpr std::array kSmallEditions {fr::Edition::Backup, fr::Edition::Footsteps, fr::Edition::Timers};
 // PlanSmallCopy's p_Loaded: in the SDK's mod list, or out of it.
 constexpr bool kLoaded = true;
 constexpr bool kRemoved = false;
@@ -742,10 +743,12 @@ TEST_CASE("migration: PlanSettingsCopy of an empty [settings] plans nothing") {
 }
 
 TEST_CASE("migration: PlanSmallCopy's first copy takes a small mod's changed feature rows and nothing else") {
-    // Every row of each small mod, off its default and in its range, beside the two Randomizer switches it
-    // doesn't have.
-    for (const fr::Edition s_Small : {fr::Edition::Backup, fr::Edition::Footsteps}) {
-        std::string s_Ini = "[settings]\nfootsteps = false\nbackup_guard = false\nfuture_key = 1\n";
+    // Every row of each small mod, off its default and in its range, beside the Randomizer switches it doesn't
+    // have.
+    for (const fr::Edition s_Small : kSmallEditions) {
+        CAPTURE(s_Small);
+        std::string s_Ini = "[settings]\nfootsteps = false\nbackup_guard = false\ntimed_objectives = false\n"
+                            "timed_random = false\nfuture_key = 1\n";
         std::map<std::string, std::string> s_Changed;
 
         for (const fr::SettingInfo* s_Info : SettingsOf(s_Small).rows) {
@@ -778,7 +781,9 @@ TEST_CASE("migration: PlanSmallCopy's first copy takes a small mod's changed fea
         CHECK(s_Plan.invalid.empty());
         const std::map<std::string, std::string> s_Written(s_Plan.write.begin(), s_Plan.write.end());
         CHECK(s_Written.size() == s_Plan.write.size());
-        const std::string s_Prefix = s_Small == fr::Edition::Backup ? "backup_guard_" : "footsteps_";
+        const std::string s_Prefix = s_Small == fr::Edition::Backup      ? "backup_guard_"
+                                     : s_Small == fr::Edition::Footsteps ? "footsteps_"
+                                                                         : "timed_";
 
         // Only the feature rows: never Mod enabled, the update switches, Where it works or the logs.
         for (const auto& [s_Key, s_Value] : s_Changed) {
@@ -955,6 +960,47 @@ TEST_CASE("migration: a small mod that is on keeps its settings; turned off, the
     CHECK(SmallStart(fr::Edition::Footsteps, s_Changed, kRemoved, s_Files).write.empty());
 }
 
+TEST_CASE("migration: Personalized Timers' changed settings are copied on, off or removed, once per change") {
+    using Write = std::vector<std::pair<std::string, std::string>>;
+
+    struct Start {
+        std::string enabled;
+        bool loaded;
+    };
+
+    for (const auto& [s_Enabled, s_Loaded] :
+         {Start {"", kLoaded}, Start {"enabled = false\n", kLoaded}, Start {"", kRemoved}}) {
+        CAPTURE(s_Enabled);
+        CAPTURE(s_Loaded);
+        const std::string s_Head = "[settings]\n" + s_Enabled;
+        RandomizerFiles s_Files;
+
+        // Its first start at its defaults: nothing to copy.
+        CHECK(SmallStart(fr::Edition::Timers, s_Head + "timed_hide_and_seek = 180\n", s_Loaded, s_Files).write.empty());
+
+        const std::string s_Changed = s_Head + "timed_hide_and_seek = 60\ntimed_pace = false\n";
+        const fr::SmallCopyPlan s_First = SmallStart(fr::Edition::Timers, s_Changed, s_Loaded, s_Files);
+        CHECK(s_First.copies);
+        CHECK_FALSE(s_First.dropFlag);
+        CHECK(s_First.write == Write {{"timed_hide_and_seek", "60"}, {"timed_pace", "false"}});
+
+        // Changed in the Randomizer since: kept while Personalized Timers' own stays as it was.
+        s_Files.settings["timed_hide_and_seek"] = "90";
+        const fr::SmallCopyPlan s_Again = SmallStart(fr::Edition::Timers, s_Changed, s_Loaded, s_Files);
+        CHECK(s_Again.write.empty());
+        CHECK(s_Again.snapshotWrite.empty());
+        CHECK(s_Files.settings.at("timed_hide_and_seek") == "90");
+
+        const std::string s_Later = s_Head + "timed_hide_and_seek = 75\ntimed_pace = false\n";
+        CHECK(SmallStart(fr::Edition::Timers, s_Later, s_Loaded, s_Files).write ==
+              Write {{"timed_hide_and_seek", "75"}});
+
+        // Its settings file gone: so are its lines.
+        SmallStart(fr::Edition::Timers, std::nullopt, kRemoved, s_Files);
+        CHECK(s_Files.migration.empty());
+    }
+}
+
 TEST_CASE("migration: removed from the SDK's mod list, a small mod's changed settings are copied") {
     RandomizerFiles s_Files;
     CHECK(SmallStart(fr::Edition::Backup, "[settings]\nbackup_guard_chance = 40\n", kRemoved, s_Files).write.size() ==
@@ -1054,7 +1100,7 @@ TEST_CASE("migration: each small mod's snapshot lines are its own and clash with
 
     std::set<std::string> s_Lines;
 
-    for (const fr::Edition s_Small : {fr::Edition::Backup, fr::Edition::Footsteps}) {
+    for (const fr::Edition s_Small : kSmallEditions) {
         CAPTURE(s_Small);
         const std::vector<const fr::SettingInfo*> s_Rows = fr::SmallCopyableSettings(s_Small);
         CHECK_FALSE(s_Rows.empty());
@@ -1068,7 +1114,7 @@ TEST_CASE("migration: each small mod's snapshot lines are its own and clash with
             CHECK_FALSE(s_Key.starts_with("notice"));
             CHECK(s_Key != "footsteps_own_switch");
 
-            for (const fr::Edition s_Any : {fr::Edition::Backup, fr::Edition::Footsteps})
+            for (const fr::Edition s_Any : kSmallEditions)
                 CHECK(s_Key != fr::CopiedFlagKey(s_Any));
         }
     }
@@ -1202,7 +1248,7 @@ TEST_CASE("migration: a small mod's update switches are never copied") {
     }
 }
 
-TEST_CASE("migration: each small mod has a copied flag of its own") {
+TEST_CASE("migration: each small mod an earlier release copied once has a flag of its own") {
     std::set<std::string_view> s_Keys;
 
     for (const fr::Edition s_Small : {fr::Edition::Backup, fr::Edition::Footsteps}) {
@@ -1215,6 +1261,12 @@ TEST_CASE("migration: each small mod has a copied flag of its own") {
         for (const fr::SettingInfo* s_Info : fr::CopyableSettings())
             CHECK(fr::SnapshotKey(s_Info->key) != s_Key);
     }
+
+    // Personalized Timers never had one, so none is among the lines an uninstall removes.
+    CHECK(fr::CopiedFlagKey(fr::Edition::Timers).empty());
+    const std::vector<std::string> s_Lines = fr::SmallCopyLines(fr::Edition::Timers);
+    CHECK(s_Lines.size() == fr::SmallCopyableSettings(fr::Edition::Timers).size());
+    CHECK_FALSE(Lists(s_Lines, ""));
 }
 
 TEST_CASE("migration: the notice round-trips through [migration]") {
@@ -1226,6 +1278,8 @@ TEST_CASE("migration: the notice round-trips through [migration]") {
         MigrationNoticeState {MigrationNotice::CopiedSmall, false, s_Both},
         MigrationNoticeState {MigrationNotice::CopiedSmall, true, {fr::Edition::Footsteps}},
         MigrationNoticeState {MigrationNotice::CopiedSmall, false, s_Both, {fr::Edition::Backup}},
+        MigrationNoticeState {
+            MigrationNotice::CopiedSmall, false, {fr::Edition::Footsteps, fr::Edition::Timers}, {fr::Edition::Timers}},
         MigrationNoticeState {MigrationNotice::CouldNotReadSmall, false, {fr::Edition::Backup}},
     };
 
@@ -1389,6 +1443,25 @@ TEST_CASE("migration: the copied notice names the small mods and the Randomizer 
     CHECK(s_Text({E::Backup, E::Footsteps}, {E::Footsteps}).body == s_BothBody + s_FootstepsOff);
     CHECK(s_Text({E::Backup, E::Footsteps}, {E::Backup, E::Footsteps}).body ==
           s_BothBody + s_BackupOff + s_FootstepsOff);
+
+    // Personalized Timers may be on: alone and beside the others, the notice doesn't say they are off.
+    const std::string s_TimersOff = " \"" + std::string(fr::FindSetting("timed_objectives")->label) +
+                                    "\" is off in Freelancer Randomizer, so timed objectives keep the game's time "
+                                    "limits until you turn it on.";
+    const auto s_Body = [](const std::string& p_Mods) {
+        return "Freelancer Randomizer copied the settings you changed in " + p_Mods +
+               ". Freelancer Randomizer's Settings tab has them now.";
+    };
+    CHECK(s_Text({E::Timers}, {}).title == "Personalized Timers settings copied");
+    CHECK(s_Text({E::Timers}, {}).body == s_Body("Personalized Timers"));
+    CHECK(s_Text({E::Timers}, {E::Timers}).body == s_Body("Personalized Timers") + s_TimersOff);
+    CHECK(s_Text({E::Footsteps, E::Timers}, {E::Footsteps}).body ==
+          s_Body("Loud Footsteps and Personalized Timers") + s_FootstepsOff);
+    const fr::MigrationNoticeCopy s_All =
+        s_Text({E::Backup, E::Footsteps, E::Timers}, {E::Backup, E::Footsteps, E::Timers});
+    CHECK(s_All.title == "Backup Investigations, Loud Footsteps and Personalized Timers settings copied");
+    CHECK(s_All.body == s_Body("Backup Investigations, Loud Footsteps and Personalized Timers") + s_BackupOff +
+                            s_FootstepsOff + s_TimersOff);
 }
 
 TEST_CASE("migration: the could-not-read notice names the small mods") {

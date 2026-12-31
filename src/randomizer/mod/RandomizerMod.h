@@ -5,8 +5,7 @@
 // (OnGenerate, the blueprint factory, StartItemStreamIn, CreateItem, the partition info and ActivateEntity), added
 // with this as their context. It reaches the plugin core's members through FreelancerMod's accessors, and is the
 // supplier sites' extension (m_SupplierWalk) and the Settings tab's (m_VariantMenu). It also copies settings from the
-// other mods (Freelancer Essentials' changes at each game start, Backup Investigations' and Loud Footsteps' once) and
-// shows the notice.
+// other mods (what changed since the last copy, at each game start: Migration.h) and shows the notice.
 
 #include "BackupNoticeShow.h"
 #include "BlendStart.h"
@@ -243,7 +242,7 @@ private:
 
         bool essentialsLoaded = false;
         std::filesystem::path essentialsDll; // empty while loaded: its settings aren't copied this start
-        std::vector<Peer> smallMods;         // both small mods, loaded or not
+        std::vector<Peer> smallMods;         // every small mod, loaded or not
         bool starting = false;               // m_GameStart.Starting(): only then are the small mods checked
     };
     // The job's results so far, and the notice they last posted.
@@ -274,8 +273,9 @@ private:
     void ForgetEssentials(StartRun& p_Run);
     // On m_MigrationThread: settings live in one place at a time. While the small mod is off (not loaded, or its Mod
     // enabled off), copies its feature settings that changed since the last copy (the copied keys, then the notice,
-    // then the snapshot); while it runs, nothing (an earlier release's flag still seeds the snapshot). Its settings
-    // file gone: its [migration] lines are removed (fr::SmallCopyLines). Unreadable: the next start tries again.
+    // then the snapshot); while it runs, nothing (an earlier release's flag still seeds the snapshot). Personalized
+    // Timers' are copied on or off: it is paused while the Randomizer is on. Its settings file gone: its
+    // [migration] lines are removed (fr::SmallCopyLines). Unreadable: the next start tries again.
     void CopySmallMod(const StartWork::Peer& p_Peer, StartRun& p_Run, const std::stop_token& p_Stop);
     // On m_MigrationThread: writes a copy's values, as the Settings tab's changes would be. False: stopped (the mod is
     // unloading) before the last one.

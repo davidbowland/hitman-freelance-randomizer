@@ -1,17 +1,17 @@
 #!/usr/bin/env bash
 # Copies build/FreelancerRandomizer.dll to the Steam Deck (or another Linux machine running the game
-# over SSH) and enables it in Retail/mods.ini. --essentials, --backup or --footsteps deploys Freelancer
-# Essentials, Backup Investigations or Loud Footsteps instead. Requires SSH on the target. Host and game
-# folder come from DECK_HOST and GAME_DIR, set in the environment or in scripts/local.env (see
-# scripts/local.env.example); the environment wins.
-# Usage: scripts/deploy.sh [--essentials | --backup | --footsteps]
+# over SSH) and enables it in Retail/mods.ini. --essentials, --backup, --footsteps or --timers deploys
+# Freelancer Essentials, Backup Investigations, Loud Footsteps or Personalized Timers instead. Requires
+# SSH on the target. Host and game folder come from DECK_HOST and GAME_DIR, set in the environment or in
+# scripts/local.env (see scripts/local.env.example); the environment wins.
+# Usage: scripts/deploy.sh [--essentials | --backup | --footsteps | --timers]
 set -euo pipefail
 cd "$(dirname "$0")/.."
 
 # shellcheck source=scripts/lib/mods.sh
 . scripts/lib/mods.sh
 if ! pick_mod "$@"; then
-    echo "usage: $0 [--essentials | --backup | --footsteps] (deploys FreelancerRandomizer.dll without an option)" >&2
+    echo "usage: $0 [--essentials | --backup | --footsteps | --timers] (deploys FreelancerRandomizer.dll without an option)" >&2
     exit 1
 fi
 stem="${mod_stems[$mod_index]}"
@@ -24,6 +24,7 @@ fi
 play="Play a Freelancer mission."
 case "${mod_editions[$mod_index]}" in
     backup | footsteps) play="Play a mission of a type turned on under Where it works." ;;
+    timers) play="Play a Freelancer mission with a timed prestige objective." ;;
 esac
 
 # shellcheck source=scripts/lib/deck.sh
@@ -77,6 +78,9 @@ if [ "${section}" != freelancerrandomizer ] && grep -qix '\[freelancerrandomizer
     case "${section}" in
         freelanceressentials)
             echo "Warning: Freelancer Randomizer is enabled in mods.ini: Freelancer Essentials pauses while it's on, and the Randomizer copies Essentials' changed settings at game start" >&2
+            ;;
+        personalizedtimers)
+            echo "Warning: Freelancer Randomizer is enabled in mods.ini: Personalized Timers pauses while it's on, and the Randomizer copies Personalized Timers' changed settings at game start" >&2
             ;;
         *)
             echo "Warning: Freelancer Randomizer is enabled in mods.ini: while it's on, this mod does nothing in Freelancer, and the Randomizer copies its changed settings once, at game start" >&2

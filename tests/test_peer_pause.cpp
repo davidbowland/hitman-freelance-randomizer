@@ -1,6 +1,9 @@
 #include "doctest.h"
 
+#include "Edition.h"
 #include "PeerPause.h"
+
+#include <optional>
 
 namespace {
 
@@ -97,7 +100,8 @@ TEST_CASE("peer pause: at a normal start the first LoadScene check comes before 
     CHECK_FALSE(s_Pause.active);
     CHECK(s_Pause.action == PeerAction::Pause);
 
-    // The first LoadScene check failed (the mod neither ran nor was paused): it starts, forgetting what the skipped detours left.
+    // The first LoadScene check failed (the mod neither ran nor was paused): it starts, forgetting what the skipped
+    // detours left.
     CHECK(fr::PlanPeerCheck(s_Engine, true, false, false, false).action == PeerAction::Start);
 
     // A mid-session load (no LoadScene first): the session's first check, as before.
@@ -105,4 +109,24 @@ TEST_CASE("peer pause: at a normal start the first LoadScene check comes before 
         fr::PlanPeerCheck(fr::EngineInitializedCheck(false), true, false, false, true);
     CHECK(s_MidSession.paused);
     CHECK(s_MidSession.action == PeerAction::None);
+}
+
+TEST_CASE("peer pause: a mod pauses beside an active Randomizer, one without the export included") {
+    struct Peer {
+        bool loaded;
+        std::optional<bool> answer; // FrRandomizerActive's; empty: no such export
+        bool pauses;
+    };
+    constexpr Peer kPeers[] = {
+        {false, std::nullopt, false}, {true, false, false}, {true, true, true}, {true, std::nullopt, true}};
+
+    for (const Peer& peer : kPeers) {
+        CAPTURE(peer.loaded);
+        CAPTURE(peer.answer.has_value());
+        CAPTURE(peer.pauses);
+        const fr::PeerCheckPlan s_Plan = fr::PlanPeerCheck(PeerCheck::LoadScene, true, true, false,
+                                                           fr::PeerRandomizerActive(peer.loaded, peer.answer));
+        CHECK(s_Plan.paused == peer.pauses);
+        CHECK(s_Plan.active == !peer.pauses);
+    }
 }

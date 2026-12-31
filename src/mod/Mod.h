@@ -151,8 +151,8 @@ public:
     // The mod may run in missions outside Freelancer: the log names a scene's mission kind, any mission is bracketed
     // for the bug report, and the player may never visit the safehouse. Any thread.
     virtual bool RunsOutsideFreelancer() const { return false; }
-    // The mod runs its feature in the scene now playing, so the update card of a mod that runs outside Freelancer may
-    // show there (fr::IsUpdateCardScene).
+    // The mod runs its feature in the scene now playing, so a small edition's update card may show there
+    // (fr::IsUpdateCardScene).
     virtual bool RunsHere() const { return false; }
     // OnSceneRecorded logs the "load scene" line, so FreelancerMod doesn't.
     virtual bool LogsSceneLoads() const { return false; }

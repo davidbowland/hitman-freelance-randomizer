@@ -6,13 +6,15 @@
 # One entry per mod, in the same order in every array: the file name of its DLL, PDB, zip and log; the
 # name players see; its CMake edition name (also deploy.sh's and fetch-log.sh's --<edition>); its file
 # in src/editions; its install steps; and its update manifest.
-mod_stems=(FreelancerRandomizer FreelancerEssentials BackupInvestigations LoudFootsteps)
-mod_names=("Freelancer Randomizer" "Freelancer Essentials" "Backup Investigations" "Loud Footsteps")
-mod_editions=(randomizer essentials backup footsteps)
-mod_edition_files=(Randomizer Essentials Backup Footsteps)
+mod_stems=(FreelancerRandomizer FreelancerEssentials BackupInvestigations LoudFootsteps PersonalizedTimers)
+mod_names=("Freelancer Randomizer" "Freelancer Essentials" "Backup Investigations" "Loud Footsteps"
+    "Personalized Timers")
+mod_editions=(randomizer essentials backup footsteps timers)
+mod_edition_files=(Randomizer Essentials Backup Footsteps Timers)
 mod_installs=(packaging/INSTALL.txt packaging/INSTALL-essentials.txt packaging/INSTALL-backup.txt
-    packaging/INSTALL-footsteps.txt)
-mod_manifests=(manifest.json essentials-manifest.json backup-manifest.json footsteps-manifest.json)
+    packaging/INSTALL-footsteps.txt packaging/INSTALL-timers.txt)
+mod_manifests=(manifest.json essentials-manifest.json backup-manifest.json footsteps-manifest.json
+    timers-manifest.json)
 
 # Sets not_compiled to the paths under src/ that mod <index>'s DLL is not built from (CMakeLists.txt):
 # folders, and other mods' own files with any extension. It lists what is left out, not what is
@@ -26,6 +28,7 @@ set_not_compiled() {
         essentials) not_compiled=(src/randomizer src/guards src/backup src/footsteps src/timers src/small) ;;
         backup) not_compiled=(src/randomizer src/qol src/footsteps src/timers) ;;
         footsteps) not_compiled=(src/randomizer src/qol src/backup src/timers) ;;
+        timers) not_compiled=(src/randomizer src/guards src/qol src/backup src/footsteps src/small) ;;
         *)
             echo "scripts/lib/mods.sh doesn't say what ${mod_stems[$mod]} leaves out" >&2
             exit 1

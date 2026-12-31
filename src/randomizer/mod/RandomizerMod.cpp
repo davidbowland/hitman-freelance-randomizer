@@ -835,7 +835,7 @@ void RandomizerMod::Unload() {
     RemoveDetours();
     load_fault::Uninstall();
     // The DLL can stay loaded after this (TimedObjectives::RemoveDetour), and its export would keep Freelancer
-    // Essentials paused.
+    // Essentials and Personalized Timers paused.
     fr::SetRandomizerActive(false);
 }
 
@@ -862,8 +862,8 @@ void RandomizerMod::RemoveDetours() {
 }
 
 void RandomizerMod::OnModOff() {
-    // Off for this session (enabled takes effect at a restart): a loaded Freelancer Essentials runs. [migration] is
-    // neither read nor written, and no copy notice shows.
+    // Off for this session (enabled takes effect at a restart): a loaded Freelancer Essentials or Personalized Timers
+    // runs. [migration] is neither read nor written, and no copy notice shows.
     fr::SetRandomizerActive(false);
 
     // Full map variants off still removes the mod's packages: the way to uninstall them, with or without the rest of
@@ -881,7 +881,7 @@ void RandomizerMod::BeforeConfig() {
 }
 
 void RandomizerMod::OnStart() {
-    // On for this session: a loaded Freelancer Essentials pauses.
+    // On for this session: a loaded Freelancer Essentials or Personalized Timers pauses.
     fr::SetRandomizerActive(true);
     m_SessionOn.store(true);
     LoadMigrationNotice();
@@ -1700,7 +1700,7 @@ void RandomizerMod::CheckOtherMods() {
         s_Work.essentialsDll = s_Peer.path;
     }
 
-    for (const fr::Edition s_Edition : {fr::Edition::Backup, fr::Edition::Footsteps}) {
+    for (const fr::Edition s_Edition : {fr::Edition::Backup, fr::Edition::Footsteps, fr::Edition::Timers}) {
         const PeerModule s_Small = FindPeer(s_Edition);
         StartWork::Peer s_Peer {s_Edition, s_Small.loaded, {}};
 
@@ -1945,7 +1945,8 @@ void RandomizerMod::CopySmallMod(const StartWork::Peer& p_Peer, StartRun& p_Run,
             s_Snapshot[std::string(s_Info->key)] = std::string(m_Core.GetSetting(kMigration, s_Key, "").ToStringView());
     }
 
-    const bool s_CopiedBefore = m_Core.GetSettingBool(kMigration, s_Flag, false);
+    // No flag key: no release ever set one for this mod.
+    const bool s_CopiedBefore = !s_Flag.empty() && m_Core.GetSettingBool(kMigration, s_Flag, false);
     const fr::SmallCopyPlan s_Plan =
         fr::PlanSmallCopy(p_Peer.edition, s_Read.bytes, s_Snapshot, s_CopiedBefore, p_Peer.loaded);
 

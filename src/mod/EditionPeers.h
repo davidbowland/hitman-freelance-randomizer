@@ -1,8 +1,9 @@
 #pragma once
 
-// Another edition's DLL in this process: Freelancer Essentials looks for the Randomizer (an active one pauses it),
-// Backup Investigations and Loud Footsteps do too (an active one handles Freelancer) and for the small edition whose
-// update card goes before theirs, and the Randomizer looks for the editions whose settings it copies. Any thread.
+// Another edition's DLL in this process: Freelancer Essentials and Personalized Timers look for the
+// Randomizer (an active one pauses them), Backup Investigations and Loud Footsteps do too (an active one handles
+// Freelancer), a small edition looks for those whose update cards go before its own, and the Randomizer looks for the
+// editions whose settings it copies. Any thread.
 
 #include "Edition.h"
 

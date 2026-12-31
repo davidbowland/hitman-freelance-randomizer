@@ -1,7 +1,13 @@
 #include "TimersSettings.h"
 
+#include "CoreSettings.h"
+#include "Edition.h"
+#include "LogTopics.h"
+
 #include <algorithm>
 #include <array>
+#include <utility>
+#include <vector>
 
 namespace fr {
 
@@ -74,6 +80,39 @@ constexpr std::array kStarts = {
     Start {"timed_pace_percent", +[](const TimedSettings& s) { return SettingText(s.pacePercent); }},
 };
 
+// As the other small editions', but for the safehouse: its card never shows there (IsUpdateCardScene).
+constexpr std::string_view kUpdateHelp =
+    "At each game start, the mod asks GitHub whether a newer version is out and, if so, tells you at the main menu and "
+    "in this window. Nothing is downloaded unless you choose to update.";
+
+ModSettings Make() {
+    ModSettings mod;
+    mod.sections = {
+        {&sections::General, {&groups::General}},
+        {&sections::TimedObjectives, {&groups::TimedObjectives}},
+        {&sections::Advanced, {&groups::Logs}},
+    };
+    // One-entry lists are built, then moved in: GCC 13 warns falsely (array-bounds) when one is assigned directly.
+    mod.overrides = std::vector<SettingOverride> {
+        {.key = "check_for_updates", .help = kUpdateHelp},
+    };
+    // Mod enabled is the feature's switch here.
+    std::vector<const SettingInfo*> rows = SettingRows({CoreRows(), TimedRows()});
+    std::erase_if(rows, [](const SettingInfo* info) { return info->key == "timed_objectives"; });
+    mod.rows = ArrangeSettings(mod, std::move(rows));
+    mod.intros = {SmallLogsIntro(EditionOf(Edition::Timers).modName, {}, "your win times and file paths on your PC")};
+    mod.choiceNames = CoreChoiceNames();
+    mod.timings = std::vector {SmallLoadWords()};
+    mod.notes = std::vector<SettingNote> {
+        {"timed_trial_per_target", +[](const SettingLookup& value) { return SetTimesText(ReadTimedSettings(value)); }},
+    };
+    mod.topicsToLoad = std::vector {&topics::Missions};
+    mod.topicsToShow = mod.topicsToLoad;
+    mod.startValues = {CoreStartValue, TimedStartValue};
+    IndexSettings(mod);
+    return mod;
+}
+
 } // namespace
 
 std::span<const SettingInfo> TimedRows() {
@@ -107,6 +146,11 @@ TimedSettings ReadTimedSettings(const SettingLookup& p_Value) {
 
 TimedSettings ReadTimedSettings(const std::map<std::string, std::string>& p_Texts) {
     return ReadTimedSettings(LookupIn(p_Texts));
+}
+
+const ModSettings& TimersSettings() {
+    static const ModSettings settings = Make();
+    return settings;
 }
 
 } // namespace fr

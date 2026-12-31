@@ -19,7 +19,7 @@ namespace {
 
 using Texts = std::map<std::string, std::string>;
 
-constexpr std::array kTimedEditions {fr::Edition::Randomizer};
+constexpr std::array kTimedEditions {fr::Edition::Randomizer, fr::Edition::Timers};
 
 // The line under the time per target, for the ini's texts.
 std::string Example(fr::Edition edition, const Texts& texts) {
@@ -110,18 +110,21 @@ TEST_CASE("timed settings: the example line under the time per target") {
     using E = fr::Edition;
     const std::string plain = "Set times for 1 to 4 targets: 4:00, 6:00, 8:00, 10:00";
     CHECK(Example(E::Randomizer, {}) == plain + ", each up to 0:30 longer or shorter");
+    CHECK(Example(E::Timers, {}) == plain);
     CHECK(Example(E::Randomizer, {{"timed_random", "false"}}) == plain);
     // A change of up to nothing is no change.
     CHECK(Example(E::Randomizer, {{"timed_random_seconds", "0"}}) == plain);
+    // Personalized Timers has no random limits, whatever its ini holds.
+    CHECK(Example(E::Timers, {{"timed_random", "true"}, {"timed_random_seconds", "60"}}) == plain);
 
     const Texts other {{"timed_trial_base", "30"}, {"timed_trial_per_target", "75"}, {"timed_random_seconds", "65"}};
     CHECK(Example(E::Randomizer, other) ==
           "Set times for 1 to 4 targets: 1:45, 3:00, 4:15, 5:30, each up to 1:05 longer or shorter");
+    CHECK(Example(E::Timers, other) == "Set times for 1 to 4 targets: 1:45, 3:00, 4:15, 5:30");
 
     // The pace doesn't change the set times, and two zeros show what the mod would use.
-    CHECK(Example(E::Randomizer, {{"timed_pace", "false"}}) == Example(E::Randomizer, {}));
-    CHECK(Example(E::Randomizer,
-                  {{"timed_trial_base", "0"}, {"timed_trial_per_target", "0"}, {"timed_random", "false"}}) ==
+    CHECK(Example(E::Timers, {{"timed_pace", "false"}}) == Example(E::Timers, {}));
+    CHECK(Example(E::Timers, {{"timed_trial_base", "0"}, {"timed_trial_per_target", "0"}}) ==
           "Set times for 1 to 4 targets: 0:15, 0:30, 0:45, 1:00");
 }
 
@@ -141,18 +144,21 @@ TEST_CASE("timed settings: rows are grayed while a switch above them is off") {
 
     for (const fr::Edition e : kTimedEditions) {
         CAPTURE(e);
+        // Personalized Timers has no switch for the section: its Mod enabled is one.
+        const bool hasSwitch = e == fr::Edition::Randomizer;
+        CHECK((fr::FindSetting(SettingsOf(e), "timed_objectives") != nullptr) == hasSwitch);
 
         // The section's switch grays every other row, those under a switch of their own too.
         for (const fr::SettingInfo* row : fr::SettingGroupRows(SettingsOf(e), fr::groups::TimedObjectives)) {
             CAPTURE(row->key);
             const bool isSwitch = row->key == "timed_objectives";
             CHECK(grayedBy(e, row->key, none).empty());
-            CHECK(grayedBy(e, row->key, sectionOff) == (isSwitch ? "" : "timed_objectives"));
+            CHECK(grayedBy(e, row->key, sectionOff) == (hasSwitch && !isSwitch ? "timed_objectives" : ""));
         }
 
         CHECK(grayedBy(e, "timed_pace_percent", paceOff) == "timed_pace");
         // Both off: the one to turn on first.
-        CHECK(grayedBy(e, "timed_pace_percent", bothOff) == "timed_objectives");
+        CHECK(grayedBy(e, "timed_pace_percent", bothOff) == (hasSwitch ? "timed_objectives" : "timed_pace"));
         // The set times are used without the pace too.
         CHECK(grayedBy(e, "timed_trial_base", paceOff).empty());
         CHECK(grayedBy(e, "timed_trial_per_target", paceOff).empty());
@@ -160,9 +166,8 @@ TEST_CASE("timed settings: rows are grayed while a switch above them is off") {
         const auto depth = [e](std::string_view key) {
             return fr::SettingDepth(SettingsOf(e), *fr::FindSetting(SettingsOf(e), key));
         };
-        CHECK(depth("timed_objectives") == 0);
-        CHECK(depth("timed_pace") == 1);
-        CHECK(depth("timed_pace_percent") == 2);
+        CHECK(depth("timed_pace") == (hasSwitch ? 1 : 0));
+        CHECK(depth("timed_pace_percent") == depth("timed_pace") + 1);
     }
 
     CHECK(grayedBy(fr::Edition::Randomizer, "timed_random_seconds", {{"timed_random", "false"}}) == "timed_random");
@@ -210,6 +215,21 @@ TEST_CASE("timed settings: by default the shuffle offers every timed objective, 
     CHECK_FALSE(beforeShowdown.contains(115));
 }
 
+TEST_CASE("timed settings: Personalized Timers' feature is on, whatever a timed_objectives in its ini says") {
+    // The texts its mod reads: the ini's, for the rows it has (as the menu's values hold them).
+    const Texts ini {{"timed_objectives", "false"}, {"timed_hide_and_seek", "60"}};
+    Texts read;
+
+    for (const fr::SettingInfo* row : SettingsOf(fr::Edition::Timers).rows) {
+        if (const auto at = ini.find(std::string(row->key)); at != ini.end())
+            read.insert(*at);
+    }
+
+    const fr::TimedSettings settings = fr::ReadTimedSettings(read);
+    CHECK(settings.on);
+    CHECK(settings.hideAndSeek == 60);
+}
+
 TEST_CASE("timed settings: a fold-out after Prestige objectives, the Randomizer's own rows last") {
     const fr::ModSettings& randomizer = SettingsOf(fr::Edition::Randomizer);
     const std::vector<const fr::SettingGroup*>& groups =
@@ -227,6 +247,14 @@ TEST_CASE("timed settings: a fold-out after Prestige objectives, the Randomizer'
     CHECK(std::equal(shared.begin(), shared.end(), all.begin()));
     CHECK(all[shared.size()]->key == "timed_random");
     CHECK(all[shared.size() + 1]->key == "timed_random_seconds");
+
+    // Personalized Timers: a flat section, with the same rows but the switch.
+    const fr::ModSettings& timers = SettingsOf(fr::Edition::Timers);
+    CHECK(fr::SettingGroupIsSection(timers, fr::groups::TimedObjectives));
+    const std::vector<const fr::SettingInfo*>& alone = fr::SettingGroupRows(timers, fr::groups::TimedObjectives);
+    REQUIRE(alone.size() + 1 == shared.size());
+    CHECK(shared.front()->key == "timed_objectives");
+    CHECK(std::equal(alone.begin(), alone.end(), shared.begin() + 1));
 
     // The two Time Trial sliders: the same place for the same time.
     const fr::SettingInfo& base = *all[1];

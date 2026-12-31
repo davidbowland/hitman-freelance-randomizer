@@ -5,6 +5,7 @@
 #include "GearSlots.h"
 #include "QolSettings.h"
 #include "RandomizerSettings.h"
+#include "TimersSettings.h"
 
 #include <algorithm>
 #include <array>
@@ -46,7 +47,7 @@ std::string AsciiLower(std::string_view p_Text) {
 }
 
 // The small editions, in enum order.
-constexpr std::array kSmallEditions {Edition::Backup, Edition::Footsteps};
+constexpr std::array kSmallEditions {Edition::Backup, Edition::Footsteps, Edition::Timers};
 
 // A mod's own [settings] enabled; absent or unparseable is the default, on.
 bool ModEnabled(const std::map<std::string, std::string, std::less<>>& p_Settings) {
@@ -54,7 +55,7 @@ bool ModEnabled(const std::map<std::string, std::string, std::less<>>& p_Setting
     return s_It == p_Settings.end() || ParseSettingBool(s_It->second).value_or(true);
 }
 
-// "Backup Investigations and Loud Footsteps"
+// "Backup Investigations, Loud Footsteps and Personalized Timers"
 std::string ModNames(std::span<const Edition> p_Mods) {
     std::string s_Names;
 
@@ -93,15 +94,25 @@ std::string SwitchedOffText(Edition p_Small) {
     if (!s_Switch)
         return {};
 
-    return " \"" + std::string(s_Switch->label) + "\" is off in Freelancer Randomizer, so " +
-           (p_Small == Edition::Backup ? "no backup comes" : "footsteps don't change") +
-           " in Freelancer until you turn it on.";
+    std::string_view s_So;
+
+    switch (p_Small) {
+        case Edition::Backup: s_So = "no backup comes in Freelancer"; break;
+        case Edition::Footsteps: s_So = "footsteps don't change in Freelancer"; break;
+        case Edition::Timers: s_So = "timed objectives keep the game's time limits"; break;
+        case Edition::Randomizer:
+        case Edition::Essentials: return {};
+    }
+
+    return " \"" + std::string(s_Switch->label) + "\" is off in Freelancer Randomizer, so " + std::string(s_So) +
+           " until you turn it on.";
 }
 
 // Whether any mod has the setting.
 bool KnownSetting(std::string_view p_Key) {
     return FindSetting(RandomizerSettings(), p_Key) || FindSetting(EssentialsSettings(), p_Key) ||
-           FindSetting(BackupSettings(), p_Key) || FindSetting(FootstepsSettings(), p_Key);
+           FindSetting(BackupSettings(), p_Key) || FindSetting(FootstepsSettings(), p_Key) ||
+           FindSetting(TimersSettings(), p_Key);
 }
 
 bool IsSmallNotice(MigrationNotice p_Notice) {
@@ -306,7 +317,8 @@ std::string_view CopiedFlagKey(Edition p_Small) {
         case Edition::Backup: return "backup_copied";
         case Edition::Footsteps: return "footsteps_copied";
         case Edition::Randomizer:
-        case Edition::Essentials: break;
+        case Edition::Essentials:
+        case Edition::Timers: break;
     }
 
     return {};
@@ -316,6 +328,7 @@ std::string_view RandomizerSwitchOf(Edition p_Small) {
     switch (p_Small) {
         case Edition::Backup: return "backup_guard";
         case Edition::Footsteps: return "footsteps";
+        case Edition::Timers: return "timed_objectives";
         case Edition::Randomizer:
         case Edition::Essentials: break;
     }
@@ -326,14 +339,29 @@ std::string_view RandomizerSwitchOf(Edition p_Small) {
 std::vector<const SettingInfo*> SmallCopyableSettings(Edition p_Small) {
     std::vector<const SettingInfo*> s_Rows;
 
-    if (!IsSmallEdition(p_Small))
-        return s_Rows;
+    const ModSettings* s_Mod = nullptr;
+    std::span<const SettingInfo> s_Feature;
 
-    const bool s_Backup = p_Small == Edition::Backup;
-    const std::vector<const SettingInfo*> s_Feature = SettingRows({s_Backup ? BackupRows() : FootstepsRows()});
+    switch (p_Small) {
+        case Edition::Backup:
+            s_Mod = &BackupSettings();
+            s_Feature = BackupRows();
+            break;
+        case Edition::Footsteps:
+            s_Mod = &FootstepsSettings();
+            s_Feature = FootstepsRows();
+            break;
+        case Edition::Timers:
+            s_Mod = &TimersSettings();
+            s_Feature = TimedRows();
+            break;
+        case Edition::Randomizer:
+        case Edition::Essentials: return s_Rows;
+    }
 
-    for (const SettingInfo* s_Info : (s_Backup ? BackupSettings() : FootstepsSettings()).rows) {
-        if (std::find(s_Feature.begin(), s_Feature.end(), s_Info) != s_Feature.end())
+    for (const SettingInfo* s_Info : s_Mod->rows) {
+        if (std::any_of(s_Feature.begin(), s_Feature.end(),
+                        [s_Info](const SettingInfo& p_Row) { return &p_Row == s_Info; }))
             s_Rows.push_back(s_Info);
     }
 
@@ -346,6 +374,7 @@ std::string SmallSnapshotKey(Edition p_Small, std::string_view p_SettingKey) {
     switch (p_Small) {
         case Edition::Backup: s_Prefix = "backup_"; break;
         case Edition::Footsteps: s_Prefix = "footsteps_"; break;
+        case Edition::Timers: s_Prefix = "timers_"; break;
         case Edition::Randomizer:
         case Edition::Essentials: return {};
     }
@@ -360,9 +389,10 @@ SmallCopyPlan PlanSmallCopy(Edition p_Small, std::string_view p_Ini, const Setti
     const auto s_Settings = IniSection(p_Ini, kSettingsSection);
     SmallCopyPlan s_Plan;
 
-    // Settings live in one place at a time: the small mod's own while it runs, the Randomizer's once it is off.
+    // Settings live in one place at a time: the small mod's own while it runs, the Randomizer's once it is off. One
+    // that runs in Freelancer alone never runs beside this Randomizer.
     s_Plan.modOn = ModEnabled(s_Settings);
-    s_Plan.copies = !p_Loaded || !s_Plan.modOn;
+    s_Plan.copies = !WorksOutsideFreelancer(p_Small) || !p_Loaded || !s_Plan.modOn;
     const std::vector<const SettingInfo*> s_Rows = SmallCopyableSettings(p_Small);
     const auto s_LineKey = [p_Small](std::string_view p_Key) { return SmallSnapshotKey(p_Small, p_Key); };
     PlanRows(s_Rows, s_Settings, p_Snapshot, true, p_CopiedBefore, s_Plan.copies, s_LineKey, s_Plan.write,
@@ -524,9 +554,14 @@ MigrationNoticeCopy MigrationNoticeText(const MigrationNoticeState& p_State) {
                     "Freelancer Randomizer couldn't read the Freelancer Essentials settings file. It will try again "
                     "at the next game start. Freelancer Essentials pauses while Freelancer Randomizer is on."};
         case MigrationNotice::CopiedSmall: {
-            std::string s_Body = s_Names + (s_One ? " is" : " are") +
-                                 " off, so Freelancer Randomizer copied the settings you changed in " +
-                                 (s_One ? "it" : "them") + ". Freelancer Randomizer's Settings tab has them now.";
+            // Personalized Timers' settings are copied while it is on too.
+            const bool s_MayBeOn =
+                std::find(p_State.mods.begin(), p_State.mods.end(), Edition::Timers) != p_State.mods.end();
+            std::string s_Body = s_MayBeOn ? "Freelancer Randomizer copied the settings you changed in " + s_Names
+                                           : s_Names + (s_One ? " is" : " are") +
+                                                 " off, so Freelancer Randomizer copied the settings you changed in " +
+                                                 (s_One ? "it" : "them");
+            s_Body += ". Freelancer Randomizer's Settings tab has them now.";
 
             for (const Edition s_Mod : p_State.switchedOff)
                 s_Body += SwitchedOffText(s_Mod);
