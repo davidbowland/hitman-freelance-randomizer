@@ -50,7 +50,8 @@ public:
     // Finds the Randomizer (FindPeer) and asks fr::PlanPeerCheck what that changes.
     ActiveState CheckActive(fr::PeerCheck p_Check, ActiveState p_Now) override;
     // Puts back everything patched (the holsters, the long melee briefcases, the legal sniper rifles, the supplier
-    // zone, the coin route, the fishing weights), stops holding the gear slots and forgets the scene.
+    // zone, the coin route, the fishing weights), stops holding the gear slots and watching for
+    // the showdown, and forgets the scene.
     void OnPaused() override;
     void OnActiveChecked(fr::PeerCheck p_Check, ActiveState p_Now) override;
     void OnActiveCheckFailed(const char* p_What, ActiveState p_Now) override;

@@ -18,7 +18,6 @@
 #include <Glacier/ZEntity.h>
 #include <Glacier/ZScene.h>
 
-#include <cstdint>
 #include <optional>
 #include <string>
 

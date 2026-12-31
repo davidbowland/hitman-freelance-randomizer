@@ -682,6 +682,11 @@ SubEntityLookup LookUpSubEntity(ZEntityType** p_Parent, ZEntityBlueprintFactoryB
     return s_Out;
 }
 
+std::string LookupText(const SubEntityLookup& p_Lookup) {
+    return p_Lookup.faultStep ? fmt::format("{} {}", p_Lookup.faultStep, FaultText(p_Lookup.faultCode))
+                              : std::string("missing");
+}
+
 uint32_t ReadSubEntityCount(ZEntityBlueprintFactoryBase* p_Factory, int64_t* p_Count) {
     *p_Count = 0;
     return p_Factory ? static_cast<uint32_t>(SafeSubEntitiesCount(p_Factory, p_Count)) : 0;

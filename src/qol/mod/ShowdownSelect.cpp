@@ -15,6 +15,9 @@
 #include "SceneOf.h"
 
 #include <cstddef>
+#include <cstdint>
+#include <optional>
+#include <string>
 #include <string_view>
 #include <vector>
 
@@ -31,12 +34,6 @@ constexpr int kMaxLoggedChanges = 20;
 
 // Far more locations than the campaign has (19).
 constexpr size_t kMaxTerritories = 256;
-
-// Why a lookup found no entity.
-std::string LookupText(const SubEntityLookup& p_Lookup) {
-    return p_Lookup.faultStep ? fmt::format("{} {}", p_Lookup.faultStep, FaultText(p_Lookup.faultCode))
-                              : std::string("missing");
-}
 
 std::string_view BoolText(const std::optional<bool>& p_Value) {
     return p_Value ? (*p_Value ? "true" : "false") : "unreadable";

@@ -26,7 +26,7 @@ Reading With(Reading reading, std::optional<bool> Reading::* value, std::optiona
     return reading;
 }
 
-// The steps other than None over p_Seconds of the same reading, one call per kPoll.
+// The steps other than None over `seconds` of the same reading, one call per kPoll.
 std::vector<Step> Run(fr::ShowdownSelector& selector, const Reading& reading, double seconds) {
     std::vector<Step> steps;
 
