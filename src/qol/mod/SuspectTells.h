@@ -1,12 +1,13 @@
 #pragma once
 
 // The engine reads behind the suspect tell checks (suspect_look_marks; the pure part is qol/core/SuspectTells.h,
-// namespace fr::tells): what a suspect is acting out now, and the bytes the camera's rows are drawn from.
+// namespace fr::tells): what a suspect is acting out now, and the bytes the camera's rows are drawn from. Also the
+// search for the suspects logic, which all the marks need: without it, SuspectView.h cannot read the STATUS box.
 //
 // The game stages every tell and meeting with instances of two templates in the map's brick: a target drama per suspect
 // and place, which knows its suspect by target number, and organizer dramas, whose roles are cast with actors. A target
 // drama has a bool per tell, an organizer drama one per agenda and role, each true while a suspect performs it. The
-// search also finds the suspects logic, for SuspectView.h, so the bricks are walked once.
+// suspects logic is found in the same search, so the bricks are walked once.
 //
 // Game thread only. Every read is guarded (Guard.h) and nothing is written. What faults is left out, and reported to
 // the callback with its step (ReadProperty logs a getter's fault itself); the owner decides what to log. It holds

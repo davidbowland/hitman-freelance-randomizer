@@ -34,7 +34,8 @@ public:
     // A new reading shows once it has been the same for this long (the third one in a row).
     static constexpr double kSettleSeconds = 0.2;
     // The suspect shown is dropped once it has not been read for this long, though nothing else has settled. Longer
-    // than the settling, so a one-reading gap on the way to another suspect shows nobody in between.
+    // than the settling, so with a one-reading gap on the way to another suspect, the old one stays shown until the new
+    // one settles.
     static constexpr double kDropSeconds = 0.3;
 
     // One reading (BoxSuspect). Returns Shown().

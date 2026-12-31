@@ -43,12 +43,13 @@
 // Any thread (OnOutputPin): the actor the camera is handed for its box, kept as a pointer that is only compared.
 //
 // Every entity pointer is dropped at the scene clear and when a load begins (a restart can skip the clear). Engine
-// reads are guarded (Guard.h); a tell read that faults gives nothing and leaves the look marks alone. The log ("suspect
-// marks:", log_loadout): the suspect count, the leader or why none, the clue list, marks shown or why not
-// (fr::looks::MarksLog: on change, at most once a second and 120 times a scene), faults once per step, the keyword ->
-// holders read time and holder counts once per scene; for the tells and the box, what the search found once per scene,
-// once per scene why the box cannot be read, the camera's agenda and tell rows on change or once why they are not used,
-// and each act noted. No GUIDs, event JSON or actor names.
+// reads are guarded (Guard.h); a tell's bool that faults gives nothing and leaves the look marks alone, but when the
+// search for the suspects logic fails, there are no marks for the scene. The log ("suspect marks:", log_loadout): the
+// suspect count, the leader or why none, the clue list, marks shown or why not (fr::looks::MarksLog: on change, at most
+// once a second and 120 times a scene), faults once per step, the keyword -> holders read time and holder counts once
+// per scene; for the tells and the box, what the search found once per scene, once per scene why the box cannot be
+// read, the camera's agenda and tell rows on change or once why they are not used, and each act noted. No GUIDs, event
+// JSON or actor names.
 
 #include "Feature.h"
 #include "SuspectTells.h"
@@ -172,7 +173,7 @@ private:
     void Poll(double p_Now);
     std::optional<bool> ReadPhoto();
     void FindPhoto();
-    void ReadLookIds(double p_Now);
+    void ReadKeywordIds(double p_Now);
     void RefreshSuspects(double p_Now);
     void ReadLooks(double p_Now);
     std::optional<std::string> LeaderClues(std::vector<fr::looks::Look>* p_Clues);

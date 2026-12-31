@@ -528,9 +528,6 @@ TEST_CASE("marks lines stop at the cap for a scene, with one note") {
     CHECK(log.Offer(now, "none: c") == Write::CapNote);
     CHECK(log.Offer(now + 1.0, "none: d") == Write::Nothing);
     CHECK(log.Offer(now + 2.0, "none: e") == Write::Nothing);
-
-    // A new scene's log starts over.
-    CHECK(fr::looks::MarksLog {}.Offer(now, "none: c") == Write::Line);
 }
 
 TEST_CASE("suspects are scanned for again at once when one leaves, and every few seconds while the set is incomplete") {

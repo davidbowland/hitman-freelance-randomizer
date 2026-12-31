@@ -209,7 +209,7 @@ void SuspectLookMarks::Poll(double p_Now) {
         return;
     }
 
-    ReadLookIds(p_Now);
+    ReadKeywordIds(p_Now);
 
     if (m_Scene.lookIds.empty()) {
         Clear("the look keywords are not registered");
@@ -260,7 +260,7 @@ TellReads& SuspectLookMarks::Tells() {
 }
 
 // A slice of the search for the tells' bools and the suspects logic, every frame the camera is up until it is done.
-// Contained by itself, so nothing here clears the look marks.
+// The marks need the logic (FindView): a search that ends without it means no marks for the scene.
 void SuspectLookMarks::SearchTells() {
     if (m_Scene.tellsSearched || !m_CameraUp.load(std::memory_order_relaxed))
         return;
@@ -555,7 +555,7 @@ std::optional<bool> SuspectLookMarks::ReadPhoto() {
 
 // The look keywords' ids, the target keyword's and the target numbers', from the registered names: once per scene, read
 // again (a few times, a few seconds apart) while the looks' or the target keyword is not registered yet.
-void SuspectLookMarks::ReadLookIds(double p_Now) {
+void SuspectLookMarks::ReadKeywordIds(double p_Now) {
     if (m_Scene.namesRead || m_Scene.nameReads >= kMaxNameReads || p_Now - m_Scene.namesReadAt < kNameReadGap)
         return;
 

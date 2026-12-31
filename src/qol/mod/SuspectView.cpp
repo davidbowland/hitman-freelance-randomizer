@@ -92,20 +92,20 @@ bool SuspectView::Find(const TellReads::SuspectsLogic& p_Logic, uint64_t p_Id, P
     if (!s_Helper.entity)
         return false;
 
-    p_Out->look = s_Find(s_Helper.entity, s_Helper.factory, kAnyLookAt, "a helper's AnyLookAt").entity;
+    p_Out->lookAt = s_Find(s_Helper.entity, s_Helper.factory, kAnyLookAt, "a helper's AnyLookAt").entity;
     p_Out->actor = s_Find(s_Helper.entity, s_Helper.factory, kHelperActor, "a helper's actor").entity;
 
-    if (!p_Out->look || !p_Out->actor)
+    if (!p_Out->lookAt || !p_Out->actor)
         return false;
 
-    const PropertyLocation s_Value = LocateProperty(p_Out->look, "m_bValue");
+    const PropertyLocation s_Value = LocateProperty(p_Out->lookAt, "m_bValue");
 
     if (s_Value.status == PropertyLocation::Status::Ok && s_Value.typeSize == 1) {
-        p_Out->lookAddress = s_Value.address;
+        p_Out->lookAtAddress = s_Value.address;
         return true;
     }
 
-    if (s_Value.status == PropertyLocation::Status::HasGetter && ReadLook(*p_Out))
+    if (s_Value.status == PropertyLocation::Status::HasGetter && ReadLookAt(*p_Out))
         return true;
 
     m_Why = s_Value.status == PropertyLocation::Status::Fault ? "AnyLookAt: " + FaultText(s_Value.faultCode)
@@ -113,10 +113,10 @@ bool SuspectView::Find(const TellReads::SuspectsLogic& p_Logic, uint64_t p_Id, P
     return false;
 }
 
-std::optional<bool> SuspectView::ReadLook(const Parts& p_Parts) {
+std::optional<bool> SuspectView::ReadLookAt(const Parts& p_Parts) {
     // Its fault is logged by ReadProperty.
-    if (!p_Parts.lookAddress) {
-        const std::optional<bool> s_Value = ReadProperty<bool>(ZEntityRef(p_Parts.look), "m_bValue");
+    if (!p_Parts.lookAtAddress) {
+        const std::optional<bool> s_Value = ReadProperty<bool>(ZEntityRef(p_Parts.lookAt), "m_bValue");
 
         if (!s_Value)
             m_Why = "AnyLookAt's getter gave nothing";
@@ -126,7 +126,7 @@ std::optional<bool> SuspectView::ReadLook(const Parts& p_Parts) {
 
     uint8_t s_Byte = 0;
 
-    if (const uint32_t s_Code = ReadEngineBytes(p_Parts.lookAddress, &s_Byte, 1)) {
+    if (const uint32_t s_Code = ReadEngineBytes(p_Parts.lookAtAddress, &s_Byte, 1)) {
         m_Why = "reading AnyLookAt: " + FaultText(s_Code);
         return std::nullopt;
     }
@@ -142,14 +142,14 @@ std::optional<SuspectView::Helpers> SuspectView::Read() {
     Helpers s_Helpers {};
 
     for (size_t i = 0; i < m_Parts.size(); ++i) {
-        const std::optional<bool> s_Look = ReadLook(m_Parts[i]);
+        const std::optional<bool> s_LookAt = ReadLookAt(m_Parts[i]);
 
-        if (!s_Look)
+        if (!s_LookAt)
             return std::nullopt;
 
-        s_Helpers[i].looking = *s_Look;
+        s_Helpers[i].looking = *s_LookAt;
 
-        if (!*s_Look)
+        if (!*s_LookAt)
             continue;
 
         const RefRead s_Actor = FollowStandIns(m_Parts[i].actor);

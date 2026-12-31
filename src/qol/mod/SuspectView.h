@@ -47,13 +47,13 @@ public:
 private:
     // One helper's parts.
     struct Parts {
-        ZEntityType** look = nullptr;  // AnyLookAt
-        uintptr_t lookAddress = 0;     // of its m_bValue; 0: read through its getter
-        ZEntityType** actor = nullptr; // the stand-in
+        ZEntityType** lookAt = nullptr; // AnyLookAt
+        uintptr_t lookAtAddress = 0;    // of its m_bValue; 0: read through its getter
+        ZEntityType** actor = nullptr;  // the stand-in
     };
 
     bool Find(const TellReads::SuspectsLogic& p_Logic, uint64_t p_Id, Parts* p_Out);
-    std::optional<bool> ReadLook(const Parts& p_Parts);
+    std::optional<bool> ReadLookAt(const Parts& p_Parts);
 
     std::string m_Why;
     std::array<Parts, kViewHelpers> m_Parts {};
@@ -63,7 +63,7 @@ private:
 
 // What an output pin says of the actor the camera was handed.
 struct BoxActorRead {
-    bool sent = false;             // the pin is the camera's provider's: actor holds
+    bool sent = false;             // the pin is the camera's provider's: actor holds, unless fault is set
     ZEntityType** actor = nullptr; // compared only; null: nobody, or not known (why)
     std::string why;
     uint32_t fault = 0; // the pin or its payload faulted
