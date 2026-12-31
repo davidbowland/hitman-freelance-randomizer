@@ -75,16 +75,14 @@ bool SuspectView::FindSlice(const TellReads::SuspectsLogic& p_Logic) {
     return m_Usable;
 }
 
-// False when a part is missing or not readable, reported.
-bool SuspectView::Find(const TellReads::SuspectsLogic& p_Logic, uint64_t p_Id, Parts* p_Out) const {
-    constexpr const char* kStep = "looking up the camera's view of the suspects:";
-
+// False when a part is missing or not readable (m_Why).
+bool SuspectView::Find(const TellReads::SuspectsLogic& p_Logic, uint64_t p_Id, Parts* p_Out) {
     const auto s_Find = [&](ZEntityType** p_Parent, ZEntityBlueprintFactoryBase* p_Factory, uint64_t p_Sub,
                             const char* p_What) {
         const SubEntityLookup s_Sub = LookUpSubEntity(p_Parent, p_Factory, p_Sub);
 
         if (!s_Sub.entity)
-            m_Report(kStep, fmt::format("{}: {}", p_What, s_Sub.faultStep ? FaultText(s_Sub.faultCode) : "not there"));
+            m_Why = fmt::format("{}: {}", p_What, s_Sub.faultStep ? FaultText(s_Sub.faultCode) : "not there");
 
         return s_Sub;
     };
@@ -110,21 +108,26 @@ bool SuspectView::Find(const TellReads::SuspectsLogic& p_Logic, uint64_t p_Id, P
     if (s_Value.status == PropertyLocation::Status::HasGetter && ReadLook(*p_Out))
         return true;
 
-    m_Report(kStep, s_Value.status == PropertyLocation::Status::Fault
-                        ? "AnyLookAt: " + FaultText(s_Value.faultCode)
-                        : std::string("AnyLookAt is not a readable bool"));
+    m_Why = s_Value.status == PropertyLocation::Status::Fault ? "AnyLookAt: " + FaultText(s_Value.faultCode)
+                                                              : std::string("AnyLookAt is not a readable bool");
     return false;
 }
 
-std::optional<bool> SuspectView::ReadLook(const Parts& p_Parts) const {
+std::optional<bool> SuspectView::ReadLook(const Parts& p_Parts) {
     // Its fault is logged by ReadProperty.
-    if (!p_Parts.lookAddress)
-        return ReadProperty<bool>(ZEntityRef(p_Parts.look), "m_bValue");
+    if (!p_Parts.lookAddress) {
+        const std::optional<bool> s_Value = ReadProperty<bool>(ZEntityRef(p_Parts.look), "m_bValue");
+
+        if (!s_Value)
+            m_Why = "AnyLookAt's getter gave nothing";
+
+        return s_Value;
+    }
 
     uint8_t s_Byte = 0;
 
     if (const uint32_t s_Code = ReadEngineBytes(p_Parts.lookAddress, &s_Byte, 1)) {
-        m_Report("reading AnyLookAt", FaultText(s_Code));
+        m_Why = "reading AnyLookAt: " + FaultText(s_Code);
         return std::nullopt;
     }
 
@@ -152,7 +155,7 @@ std::optional<SuspectView::Helpers> SuspectView::Read() {
         const RefRead s_Actor = FollowStandIns(m_Parts[i].actor);
 
         if (!s_Actor.why.empty()) {
-            m_Report("reading a helper's actor:", s_Actor.why);
+            m_Why = "reading a helper's actor: " + s_Actor.why;
             return std::nullopt;
         }
 

@@ -1,5 +1,6 @@
 #include "doctest.h"
 
+#include "SuspectTells.h"
 #include "SuspectView.h"
 
 #include <array>
@@ -11,13 +12,10 @@
 #include <string_view>
 #include <vector>
 
-using fr::looks::Sight;
-using fr::looks::SuspectInView;
 using fr::tells::Act;
 using fr::tells::ActSet;
 using fr::tells::Notes;
 using fr::view::Actor;
-using fr::view::Drawn;
 using fr::view::Helper;
 using fr::view::SteadyBox;
 
@@ -29,10 +27,7 @@ const Actor kAnn = &kActors[0];
 const Actor kBob = &kActors[1];
 const Actor kCat = &kActors[2];
 const Actor kStranger = &kActors[3]; // an actor who is not on our list
-
-constexpr SuspectInView kPlainView {true, Sight::Judged, true, true, true};
-constexpr SuspectInView kBlocked {true, Sight::Judged, false, false, true}; // our rays do not reach it
-constexpr SuspectInView kOutside {false, Sight::Unjudged, false, false, true};
+const std::array<Actor, 3> kList {kAnn, kBob, kCat};
 
 ActSet SetOf(std::initializer_list<Act> p_Acts) {
     ActSet s_Set;
@@ -55,19 +50,26 @@ std::vector<Helper> LookingAt(std::initializer_list<Actor> p_Looking) {
     return s_Helpers;
 }
 
-// Ann, Bob and Cat (targets 1, 2 and 3), all doing the same, at one poll: what each has earned after it.
-std::array<ActSet, 3> EarnedBy(const std::array<SuspectInView, 3>& p_Views, std::span<const Helper> p_Helpers,
-                               bool p_Alive = true) {
-    const std::array<Actor, 3> actors {kAnn, kBob, kCat};
-    const fr::looks::PickResult pick = fr::looks::PickOf(p_Views);
+// Ann, Bob and Cat (targets 1, 2 and 3), all in one meeting, at one poll: what each has earned after it.
+std::array<ActSet, 3> EarnedBy(std::span<const Helper> p_Helpers, bool p_Alive = true) {
     Notes notes;
 
-    for (size_t i = 0; i < actors.size(); ++i) {
-        if (fr::view::SeenByAny(actors[i], pick.confirmed[i], p_Helpers))
+    for (size_t i = 0; i < kList.size(); ++i) {
+        if (fr::view::InView(kList[i], p_Helpers))
             fr::tells::Earn(notes, {p_Alive, static_cast<int>(i) + 1}, SetOf({Act::Handover}));
     }
 
     return {notes.Of(1), notes.Of(2), notes.Of(3)};
+}
+
+// Whose marks are drawn, by place in the list, once the same readings have come in for a second.
+std::optional<size_t> DrawnFor(std::span<const Helper> p_Helpers, Actor p_Camera) {
+    SteadyBox box;
+
+    for (int i = 0; i <= 10; ++i)
+        box.Update(0.1 * i, fr::view::BoxSuspect(p_Helpers, p_Camera));
+
+    return fr::view::IndexOf(kList, box.Shown());
 }
 
 // Feeds one reading every 0.1 s and gives what is shown after each: a letter a suspect, '-' for nobody.
@@ -85,32 +87,40 @@ std::string ShownOver(SteadyBox& p_Box, std::string_view p_Readings, double p_Fr
 
 } // namespace
 
-TEST_CASE("a suspect the game has in view earns though our own check does not reach it") {
-    // The meeting of the 30 December run: both in the game's view, one hidden from our rays.
-    const std::array<ActSet, 3> earned = EarnedBy({kBlocked, kPlainView, kOutside}, LookingAt({kAnn, kBob}));
+TEST_CASE("every suspect in view earns, but only the one the box is about is drawn") {
+    const std::vector<Helper> helpers = LookingAt({kAnn, kBob});
+    const std::array<ActSet, 3> earned = EarnedBy(helpers);
     CHECK(earned[0] == SetOf({Act::Handover}));
     CHECK(earned[1] == SetOf({Act::Handover}));
-    CHECK(earned[2] == ActSet {}); // in nobody's view
+    CHECK(earned[2] == ActSet {}); // not in view
+    CHECK(DrawnFor(helpers, kBob) == size_t {1});
 }
 
-TEST_CASE("a suspect only our own check confirms earns, with the game looking at another, at nobody, or not read") {
-    for (const std::vector<Helper>& helpers : {LookingAt({kStranger}), LookingAt({}), std::vector<Helper> {}}) {
+TEST_CASE("with nobody in view, or no helpers read, nobody earns and nothing is drawn") {
+    for (const std::vector<Helper>& helpers : {LookingAt({}), std::vector<Helper> {}}) {
         CAPTURE(helpers.size());
-        const std::array<ActSet, 3> earned = EarnedBy({kOutside, kPlainView, kBlocked}, helpers);
-        CHECK(earned[0] == ActSet {});
-        CHECK(earned[1] == SetOf({Act::Handover}));
-        CHECK(earned[2] == ActSet {});
+
+        for (const ActSet& earned : EarnedBy(helpers))
+            CHECK(earned == ActSet {});
+
+        CHECK_FALSE(DrawnFor(helpers, kAnn)); // though the camera was last handed Ann
     }
 }
 
+TEST_CASE("several in view with no known camera actor: they earn, and nothing is drawn") {
+    const std::vector<Helper> helpers = LookingAt({kAnn, kBob});
+    CHECK(EarnedBy(helpers)[0] == SetOf({Act::Handover}));
+    CHECK_FALSE(DrawnFor(helpers, nullptr));
+}
+
 TEST_CASE("a suspect in the game's view earns nothing when knocked out or dead") {
-    CHECK(EarnedBy({kBlocked, kOutside, kOutside}, LookingAt({kAnn}), false)[0] == ActSet {});
+    CHECK(EarnedBy(LookingAt({kAnn}), false)[0] == ActSet {});
 }
 
 TEST_CASE("a helper with no actor puts no suspect in view") {
     const std::array<Helper, 1> helpers {{{nullptr, true}}};
-    CHECK_FALSE(fr::view::SeenByAny(kAnn, false, helpers));
-    CHECK_FALSE(fr::view::SeenByAny(nullptr, false, helpers));
+    CHECK_FALSE(fr::view::InView(kAnn, helpers));
+    CHECK_FALSE(fr::view::InView(nullptr, helpers));
 }
 
 TEST_CASE("the box is about the one suspect looked at, whoever the camera was last handed") {
@@ -165,56 +175,8 @@ TEST_CASE("a suspect not read for 0.3 s is not shown, though nothing else has se
 }
 
 TEST_CASE("the box's suspect is found on our list by actor; one not listed, or nobody, is not") {
-    const std::array<Actor, 3> list {kAnn, kBob, kCat};
-    CHECK(fr::view::IndexOf(list, kAnn) == size_t {0});
-    CHECK(fr::view::IndexOf(list, kCat) == size_t {2});
-    CHECK_FALSE(fr::view::IndexOf(list, kStranger));
+    CHECK(fr::view::IndexOf(kList, kAnn) == size_t {0});
+    CHECK(fr::view::IndexOf(kList, kCat) == size_t {2});
+    CHECK_FALSE(fr::view::IndexOf(kList, kStranger));
     CHECK_FALSE(fr::view::IndexOf(std::array<Actor, 2> {nullptr, kBob}, nullptr));
-}
-
-TEST_CASE("the box's suspect is drawn, with its own checks, whoever our pick has") {
-    const std::array<std::array<bool, 3>, 3> checks {{{true, false, false}, {false, true, false}, {true, true, true}}};
-
-    for (const std::array<SuspectInView, 3>& views : {
-             std::array {kPlainView, kPlainView, kOutside}, // two or more
-             std::array {kPlainView, kBlocked, kOutside},   // our pick is another
-             std::array {kOutside, kOutside, kOutside},     // our circle has nobody
-         }) {
-        const fr::looks::PickResult pick = fr::looks::PickOf(views);
-        CAPTURE(static_cast<int>(pick.pick));
-        const Drawn drawn = fr::view::WhatToDraw(pick, 1, checks);
-        CHECK(drawn.suspect == size_t {1});
-        CHECK(drawn.fromBox);
-        CHECK(drawn.tellChecks == checks[1]);
-    }
-}
-
-TEST_CASE("with nobody in the box, or a place past the list, our own pick is drawn, and shared checks with several") {
-    const std::array<std::array<bool, 3>, 3> checks {{{true, false, true}, {false, true, true}, {true, true, true}}};
-
-    for (const std::optional<size_t> box : {std::optional<size_t> {}, std::optional<size_t> {3}}) {
-        CAPTURE(box.has_value());
-        const Drawn sole =
-            fr::view::WhatToDraw(fr::looks::PickOf(std::array {kBlocked, kPlainView, kOutside}), box, checks);
-        CHECK(sole.suspect == size_t {1});
-        CHECK_FALSE(sole.fromBox);
-        CHECK(sole.tellChecks == checks[1]);
-
-        // No look marks, and only the check both have.
-        const Drawn several =
-            fr::view::WhatToDraw(fr::looks::PickOf(std::array {kPlainView, kPlainView, kOutside}), box, checks);
-        CHECK_FALSE(several.suspect);
-        CHECK(several.tellChecks == std::array {false, false, true});
-
-        const Drawn nobody =
-            fr::view::WhatToDraw(fr::looks::PickOf(std::array {kOutside, kBlocked, kOutside}), box, checks);
-        CHECK_FALSE(nobody.suspect);
-        CHECK(nobody.tellChecks == std::array {false, false, false});
-
-        // Picked, but with looks not read: no marks.
-        SuspectInView unread = kPlainView;
-        unread.hasMarks = false;
-        CHECK_FALSE(
-            fr::view::WhatToDraw(fr::looks::PickOf(std::array {unread, kOutside, kOutside}), box, checks).suspect);
-    }
 }

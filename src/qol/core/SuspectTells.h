@@ -79,7 +79,7 @@ private:
     std::array<ActSet, kTargetCount> m_Acts {};
 };
 
-// What the earning rule needs to know of a suspect in view (fr::view::SeenByAny).
+// What the earning rule needs to know of a suspect in view (fr::view::InView).
 struct Viewing {
     bool alive;                // neither dead nor knocked out
     std::optional<int> target; // its target number
@@ -91,11 +91,6 @@ ActSet Earn(Notes& p_Notes, const Viewing& p_Viewing, const ActSet& p_Performing
 
 // One suspect's checks: the rows that hold an act in p_Seen.
 std::array<bool, 3> RowChecks(const Rows& p_Rows, const ActSet& p_Seen);
-
-// Which rows' checks are drawn for our own pick, when the camera's STATUS box names nobody (fr::view::WhatToDraw);
-// p_Checks[i]: RowChecks of the pick's suspect i. With one suspect picked, its own. With two or more, only those true
-// for every one that may be seen, as the player may mean any of them. Else none.
-std::array<bool, 3> ShownChecks(const fr::looks::PickResult& p_Pick, std::span<const std::array<bool, 3>> p_Checks);
 
 // For the log, in the camera's words: Hungry is "Foodie", Thirsty is "Dehydrated".
 std::string_view ActName(Act p_Act);

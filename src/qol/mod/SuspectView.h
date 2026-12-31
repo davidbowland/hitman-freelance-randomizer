@@ -22,7 +22,6 @@
 #include <cstdint>
 #include <optional>
 #include <string>
-#include <utility>
 
 inline constexpr size_t kViewHelpers = 12;
 
@@ -31,16 +30,16 @@ inline constexpr size_t kViewHelpers = 12;
 // the scene.
 class SuspectView {
 public:
-    using Report = TellReads::Report;
     using Helpers = std::array<fr::view::Helper, kViewHelpers>;
-
-    explicit SuspectView(Report p_Report) : m_Report(std::move(p_Report)) {}
 
     // Looks up the helpers, for about 1 ms; call it once a frame until it returns true. p_Logic: TellReads::Logic.
     bool FindSlice(const TellReads::SuspectsLogic& p_Logic);
 
     // Once found: whether every helper can be read, and none has failed since.
     bool Usable() const { return m_Usable; }
+
+    // For the log, when not usable: what is missing or failed.
+    const std::string& Why() const { return m_Why; }
 
     // Who the camera has in view now; the actors only of the helpers looking. None when a read fails.
     std::optional<Helpers> Read();
@@ -53,10 +52,10 @@ private:
         ZEntityType** actor = nullptr; // the stand-in
     };
 
-    bool Find(const TellReads::SuspectsLogic& p_Logic, uint64_t p_Id, Parts* p_Out) const;
-    std::optional<bool> ReadLook(const Parts& p_Parts) const;
+    bool Find(const TellReads::SuspectsLogic& p_Logic, uint64_t p_Id, Parts* p_Out);
+    std::optional<bool> ReadLook(const Parts& p_Parts);
 
-    Report m_Report;
+    std::string m_Why;
     std::array<Parts, kViewHelpers> m_Parts {};
     size_t m_Found = 0;
     bool m_Usable = false;

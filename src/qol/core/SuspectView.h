@@ -2,13 +2,9 @@
 
 // The camera's own view of the suspects (setting suspect_look_marks; src/qol/mod/SuspectView.h): the pure part. The
 // game has a tagging helper per suspect, which says whether the camera has that suspect in view, and a STATUS box about
-// one of them. Here: who counts as seen, which suspect the box is about, that suspect held steady over time, and what
-// is drawn: for the box's suspect, else for our own pick (fr::looks::PickOf).
+// one of them. Here: who is in view, and so earns tell checks; which suspect the box is about, whose marks are drawn; and
+// that suspect held steady over time.
 
-#include "SuspectLooks.h"
-#include "SuspectTells.h"
-
-#include <array>
 #include <cstddef>
 #include <optional>
 #include <span>
@@ -24,9 +20,8 @@ struct Helper {
     bool looking = false; // the camera has its actor in view
 };
 
-// Whether a suspect earns what it is doing now: our own check confirms it (fr::looks::PickResult::confirmed), or the
-// game has it in view. No helpers: only our own check.
-bool SeenByAny(Actor p_Suspect, bool p_Confirmed, std::span<const Helper> p_Helpers);
+// Whether the camera has the suspect in view, so it earns what it is doing now. No helpers: nobody is.
+bool InView(Actor p_Suspect, std::span<const Helper> p_Helpers);
 
 // The suspect the STATUS box is about: the one looked at; with several, the one the camera was last handed (p_Camera),
 // if it is among them. Null: nobody is looked at, or which one is unknown.
@@ -57,20 +52,5 @@ private:
 
 // An actor's place in the suspect list; none when it is not listed, or null.
 std::optional<size_t> IndexOf(std::span<const Actor> p_Suspects, Actor p_Actor);
-
-// What is drawn.
-struct Drawn {
-    std::optional<size_t> suspect; // whose look marks; none: no look marks
-    bool fromBox = false;          // the suspect is the box's, not our own pick
-    std::array<bool, 3> tellChecks {};
-
-    bool operator==(const Drawn&) const = default;
-};
-
-// p_Box: the box's suspect, by its place in the list; its looks and tell checks are drawn, whoever else is in the
-// circle. None, or past the list: our own pick, with the checks fr::tells::ShownChecks gives. p_Checks[i]:
-// fr::tells::RowChecks of suspect i.
-Drawn WhatToDraw(const fr::looks::PickResult& p_Pick, std::optional<size_t> p_Box,
-                 std::span<const std::array<bool, 3>> p_Checks);
 
 } // namespace fr::view
