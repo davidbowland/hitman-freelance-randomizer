@@ -64,6 +64,8 @@ uint32_t ReadLogicalParent(ZEntityType** p_Entity, ZEntityType*** p_Out);
 
 // Signals the entity's input pin p_Pin (its id, PinIds.h) with no payload.
 uint32_t SendInputPin(ZEntityType** p_Entity, uint32_t p_Pin);
+// The same with a bool payload.
+uint32_t SendInputPin(ZEntityType** p_Entity, uint32_t p_Pin, bool p_Value);
 
 // The object as JSON (ZDynamicObject_ToString); *p_Json cleared on a fault.
 uint32_t ReadDynamicObjectJson(const ZDynamicObject& p_Object, std::string* p_Json);

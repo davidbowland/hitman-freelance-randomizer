@@ -8,7 +8,7 @@
 #include "Collections.h"
 #include "EngineText.h"
 #include "EntityWalk.h"
-#include "QolGameIds.h" // fr::kSafehouseBrickRid
+#include "QolGameIds.h" // fr::kSafehouseBrickRid, fr::kShowdownActiveId, fr::kLeaderCorneredStateActiveId
 #include "ObjectValue.h"
 #include "Guard.h"
 #include "EntityReads.h"

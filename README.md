@@ -90,6 +90,7 @@ Freelancer Essentials has these too.
 - Fix applicant not occupying toilet in New York
 - Fix Arrange Meeting
 - Mark suspects' looks and tells in the camera
+- Select the showdown automatically
 - Sick NPCs prefer going where you can kill them
   - How strongly they prefer those places
 - Skip the penalty for deaths you didn't cause

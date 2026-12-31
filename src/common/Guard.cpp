@@ -96,6 +96,22 @@ __declspec(noinline) DWORD SafeSignalPin(ZEntityType** p_Entity, uint32_t p_Pin)
     return s_Code;
 }
 
+__declspec(noinline) void SignalBoolPinOf(ZEntityType** p_Entity, uint32_t p_Pin, bool p_Value) {
+    ZEntityRef(p_Entity).SignalInputPin(p_Pin, ZObjectRef::From<bool>(p_Value));
+}
+
+__declspec(noinline) DWORD SafeSignalBoolPin(ZEntityType** p_Entity, uint32_t p_Pin, bool p_Value) {
+    DWORD s_Code = 0;
+
+    __try {
+        SignalBoolPinOf(p_Entity, p_Pin, p_Value);
+    }
+    __except (CaptureCode(GetExceptionCode(), &s_Code)) {
+    }
+
+    return s_Code;
+}
+
 // ZDynamicObject_ToString takes a non-const pointer and only reads it. The
 // ZString (it has a destructor) belongs to the caller.
 __declspec(noinline) void JsonOf(const ZDynamicObject* p_Object, ZString* p_Out) {
@@ -179,6 +195,13 @@ uint32_t SendInputPin(ZEntityType** p_Entity, uint32_t p_Pin) {
         return EXCEPTION_ACCESS_VIOLATION;
 
     return static_cast<uint32_t>(SafeSignalPin(p_Entity, p_Pin));
+}
+
+uint32_t SendInputPin(ZEntityType** p_Entity, uint32_t p_Pin, bool p_Value) {
+    if (!p_Entity)
+        return EXCEPTION_ACCESS_VIOLATION;
+
+    return static_cast<uint32_t>(SafeSignalBoolPin(p_Entity, p_Pin, p_Value));
 }
 
 uint32_t ReadDynamicObjectJson(const ZDynamicObject& p_Object, std::string* p_Json) {

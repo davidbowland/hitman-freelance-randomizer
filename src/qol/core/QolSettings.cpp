@@ -103,6 +103,10 @@ constexpr std::array kRows = {
         "In showdowns, the camera shows which looks a suspect has, and which tells and agendas you've seen them do. "
         "Tells and agendas need a 16:9 or 16:10 screen.",
         T::Bool, "true", 0, 0, 0, false, {}, {}, {}, {}},
+    SettingInfo {"showdown_auto_select", &groups::MissionsObjectives, "Select the showdown automatically",
+        "When the showdown is the only mission left, it's selected for you, so you don't have to pick it on the "
+        "safehouse map. You can still cancel it there.",
+        T::Bool, "true", 0, 0, 0, false, {}, {}, {}, {}},
     SettingInfo {"waive_death_penalty", &groups::MissionsObjectives, "Skip the penalty for deaths you didn't cause",
         "The game takes 50 merces when a bystander dies (1,000 for a suspect), even when you had nothing to do with "
         "it. On: a death the game itself says you didn't cause is free. Your kills, accidents, poison and explosives "
@@ -142,9 +146,9 @@ constexpr std::array kRows = {
     SettingInfo {"log_prestige_cards", &groups::Logs, "Log: Arrange Meeting fix",
         "Logs what the Arrange Meeting fix sees and does.",
         T::Bool, "true", 0, 0, 0, false, {}, {}, {}, {}},
-    SettingInfo {"log_safehouse", &groups::Logs, "Log: safehouse coin, crate, fishing and gear slots",
+    SettingInfo {"log_safehouse", &groups::Logs, "Log: safehouse coin, crate, fishing, gear slots and showdown",
         "Logs where the bird's nest coin appears, whether the supply crate's coin was fixed, each fishing catch, the "
-        "gear slots the mod sets and why any of them was left as the game made it.",
+        "gear slots the mod sets, the showdown it selects and why any of them was left as the game made it.",
         T::Bool, "true", 0, 0, 0, false, {}, {}, {}, {}},
     SettingInfo {"log_supplier_crates", &groups::Logs, "Log: supplier zone",
         "Logs each supplier zone the mod makes small.",
@@ -193,6 +197,7 @@ constexpr std::array kStarts = {
     Start {"sick_spot_kill_boost", +[](const QolConfig& c) { return SettingText(c.sickSpotKillBoost); }},
     Start {"arrange_meeting_fix", +[](const QolConfig& c) { return SettingText(c.arrangeMeetingFix); }},
     Start {"suspect_look_marks", +[](const QolConfig& c) { return SettingText(c.suspectLookMarks); }},
+    Start {"showdown_auto_select", +[](const QolConfig& c) { return SettingText(c.showdownAutoSelect); }},
     Start {"waive_death_penalty", +[](const QolConfig& c) { return SettingText(c.waiveDeathPenalty); }},
     Start {"safehouse_coin", +[](const QolConfig& c) { return SettingText(c.safehouseCoin); }},
     Start {"supply_crate_coin", +[](const QolConfig& c) { return SettingText(c.supplyCrateCoin); }},
