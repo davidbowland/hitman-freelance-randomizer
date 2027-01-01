@@ -585,6 +585,8 @@ void RandomizerMod::ListStages() {
         // scene.
         &m_Qol.m_SickSpots,
         m_Qol.m_ToiletSwitchFix,
+        // After the variants and the door locks: the readers are found as they left the scene.
+        &m_Qol.m_KeyLegal,
         &m_Qol.m_SupplierSites,
         &m_Qol.m_Ownership,
         &m_Qol.m_GearReturn,
@@ -653,6 +655,7 @@ void RandomizerMod::ListClears() {
         &m_Qol.m_DeathPenalty,
         &m_RolesProbe,
         &m_Qol.m_SuspectMarks,
+        &m_Qol.m_KeyLegal,
         &m_TargetWatch,
         &m_Effective, // its readers go with the scene
         m_Steps.OnSceneClear([this](const SceneClear& p_Clear) { ClearDifficulty(p_Clear); }),
@@ -700,6 +703,7 @@ void RandomizerMod::ListFrames() {
         &m_Qol.m_BackAttach,
         &m_Qol.m_NpcLabels,
         &m_Qol.m_SuspectMarks,
+        &m_Qol.m_KeyLegal,
         m_Steps.OnFrame([this](double p_Dt) { FrameChecks(p_Dt); }),
     };
 }
@@ -779,6 +783,7 @@ void RandomizerMod::ListActivations() {
         &m_CrateGuns,
         m_Steps.OnActivateEntity([this] { return m_SupplierWalk.OffersOn(); },
                                  [this](const ZEntityRef* p_Entity) { m_SupplierWalk.OnActivateEntity(p_Entity); }),
+        &m_Qol.m_KeyLegal,
     };
 }
 
@@ -792,6 +797,8 @@ void RandomizerMod::ListEvents() {
         &m_Qol.m_GearReturn,
         &m_Qol.m_Meeting,
         &m_Qol.m_FreeItems,
+        // Logging only (log_missions): a key made legal that 47 picks up.
+        &m_Qol.m_KeyLegal,
         &m_ClientReqs,
         &m_Loadout,
         &m_Investigations,
@@ -830,6 +837,7 @@ void RandomizerMod::ListRestores() {
         &m_Qol.m_Coin,
         &m_Qol.m_Fishing,
         &m_Qol.m_ShowdownSelect,
+        &m_Qol.m_KeyLegal,
     };
 }
 
@@ -980,9 +988,10 @@ void RandomizerMod::EnsureDetours() {
         m_Core.EnsureInputPin("loot_amounts / fishing_script / prestige_shuffle / log_prestige_cards / "
                               "arrange_meeting_fix / grant_* / variants");
 
-    // crate_guns and the supplier steering watch offers: the activations under options.
-    if (m_RandomizerConfig.lootAmounts || m_CrateGuns.On() || m_StockSteer.On())
-        m_Core.EnsureActivateEntity("loot_amounts / crate_guns / supplier_steer / supplier_force_pick");
+    // crate_guns and the supplier steering watch offers: the activations under options. key_legality makes keys legal
+    // to pick up.
+    if (m_Qol.WantsActivateEntity() || m_RandomizerConfig.lootAmounts || m_CrateGuns.On() || m_StockSteer.On())
+        m_Core.EnsureActivateEntity("loot_amounts / crate_guns / supplier_steer / supplier_force_pick / key_legality");
 
     // footsteps_investigate / backup_guard: the helper's input pins.
     if (m_Investigations.Wanted())

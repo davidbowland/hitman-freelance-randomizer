@@ -112,6 +112,11 @@ constexpr std::array kRows = {
         "it. On: a death the game itself says you didn't cause is free. Your kills, accidents, poison and explosives "
         "still cost merces, and so do deaths in a crowd.",
         T::Bool, "true", 0, 0, 0, false, {}, {}, {}, {}},
+    SettingInfo {"key_legality", &groups::MissionsObjectives, "Keys and keycards",
+        "In the normal game, many keycard readers are legal to use only in certain disguises, and some keys are "
+        "illegal to pick up. Choose what's legal in any disguise: using them, or picking them up too. Lockpicks, "
+        "crowbars and the electronic key hacker stay illegal, and so does trespassing.",
+        T::Choice, "use", 0, 0, 0, false, "off|use|pickup_and_use", {}, {}, {}},
 
     // --- Safehouse -----------------------------------------------------------------------------------------------
     SettingInfo {"safehouse_coin", &groups::Safehouse, "Bird's nest coin always spawns",
@@ -199,6 +204,7 @@ constexpr std::array kStarts = {
     Start {"suspect_look_marks", +[](const QolConfig& c) { return SettingText(c.suspectLookMarks); }},
     Start {"showdown_auto_select", +[](const QolConfig& c) { return SettingText(c.showdownAutoSelect); }},
     Start {"waive_death_penalty", +[](const QolConfig& c) { return SettingText(c.waiveDeathPenalty); }},
+    Start {"key_legality", +[](const QolConfig& c) { return c.keyLegality; }},
     Start {"safehouse_coin", +[](const QolConfig& c) { return SettingText(c.safehouseCoin); }},
     Start {"supply_crate_coin", +[](const QolConfig& c) { return SettingText(c.supplyCrateCoin); }},
     Start {"fishing_script", +[](const QolConfig& c) { return SettingText(c.fishingScript); }},
@@ -256,6 +262,9 @@ std::vector<SettingChoiceName> QolChoiceNames() {
         {"put_gear_away", "all", "Everything you didn't bring"},
         {"put_gear_away", "owned", "Only gear you already own"},
         {"put_gear_away", "off", "Off"},
+        {"key_legality", "off", "Same as the normal game"},
+        {"key_legality", "use", "Always legal to use"},
+        {"key_legality", "pickup_and_use", "Always legal to pick up and use"},
     };
 }
 

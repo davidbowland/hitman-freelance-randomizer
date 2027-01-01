@@ -489,7 +489,13 @@ std::vector<SectionRows> Tab() {
          {
              {&groups::Variants, {}},
              {&groups::Starts, {}},
-             {&groups::Doors, {}},
+             {&groups::Doors,
+              {
+                  "door_locks",
+                  "door_locks_share_min",
+                  "door_locks_share_max",
+                  "key_legality",
+              }},
              {&groups::Targets, {}},
              {&groups::Enforcers, {}},
          }},
