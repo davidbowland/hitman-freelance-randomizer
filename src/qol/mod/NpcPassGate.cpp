@@ -17,6 +17,8 @@
 
 #include <Globals.h>
 
+#include <Glacier/ZActor.h>
+
 #include <algorithm>
 #include <chrono>
 #include <cmath>
@@ -58,6 +60,24 @@ std::optional<fr::SpotPoint> PointOf(ZEntityType** p_Entity) {
 
     const fr::SpotPoint s_Point {s_At->x, s_At->y, s_At->z};
     return fr::IsReadPoint(s_Point) ? std::optional(s_Point) : std::nullopt;
+}
+
+// Worker and guard (Guard.h). One knocked out is still alive to the game.
+__declspec(noinline) void KnockedOutOf(const ZActor* p_Actor, bool* p_Out) {
+    // A plain read of his state; the SDK just doesn't declare it const.
+    *p_Out = const_cast<ZActor*>(p_Actor)->IsPacified();
+}
+
+__declspec(noinline) DWORD SafeKnockedOut(const ZActor* p_Actor, bool* p_Out) {
+    DWORD s_Code = 0;
+
+    __try {
+        KnockedOutOf(p_Actor, p_Out);
+    }
+    __except (CaptureCode(GetExceptionCode(), &s_Code)) {
+    }
+
+    return s_Code;
 }
 
 } // namespace
@@ -231,9 +251,9 @@ void NpcPassGate::Tick(double p_Seconds) {
         Close(AnswerText(s_Answer));
 }
 
-// The living NPCs within kNearby of 47 into m_Near: every kScanEvery seconds from all the actors, on the other frames
-// from those already in it. Only actors the engine lists this frame are used. False when the list couldn't be read
-// (m_Near stays).
+// The NPCs up and about within kNearby of 47 into m_Near: every kScanEvery seconds from all the actors, on the other
+// frames from those already in it. Only actors the engine lists this frame are used. False when the list couldn't be
+// read (m_Near stays).
 bool NpcPassGate::UpdateNear(const fr::SpotPoint& p_Hero) {
     std::vector<ActorRef> s_Actors;
     size_t s_Total = 0;
@@ -256,9 +276,10 @@ bool NpcPassGate::UpdateNear(const fr::SpotPoint& p_Hero) {
             continue;
 
         ActorCore s_Core {};
-        const bool s_CoreRead = !SafeActorCore(s_Actor, &s_Core);
+        bool s_KnockedOut = false;
+        const bool s_CoreRead = !SafeActorCore(s_Actor, &s_Core) && !SafeKnockedOut(s_Actor, &s_KnockedOut);
 
-        if (s_CoreRead && (!s_Core.alive || !s_Core.enabled || s_Core.crowd))
+        if (s_CoreRead && (!s_Core.alive || !s_Core.enabled || s_Core.crowd || s_KnockedOut))
             continue;
 
         // Refreshing a stale position is a write, safe as the engine lists the actor this frame.
