@@ -5,7 +5,7 @@
 //
 // "The gate" is the byte at ZHitman5+0xC39: 1 while 47's movement collides with NPCs. At 0 he passes through all of
 // them, and the game raises no bump. The game sets it only when 47's movement object changes, so a 0 written here
-// stays until it is put back. The byte before it is his collision with the world: never read or written.
+// stays until it is put back or that object changes. The byte before it is his collision with the world: never read or written.
 //
 // What keeps the writes safe:
 // - Once a session, before the first one, the game's code that reads the gate and the code that sets it must be found
@@ -15,7 +15,7 @@
 // - The gate is put back only on the same 47 with the same movement object. With another one the game has set its own
 //   value since.
 //
-// Logged under log_ai_difficulty as "walk past npcs:" lines. Game thread; Restore runs at the mod's unload.
+// Logged under log_ai_difficulty as "walk past npcs:" lines. Game thread, but Restore at the mod's unload.
 
 #include "Feature.h"
 #include "NpcPass.h"
@@ -42,7 +42,7 @@ public:
     void Restore(const char* p_When) noexcept override { Stop(p_When); }
 
 private:
-    // A living NPC near 47 this frame.
+    // A living NPC near 47, where they were last read.
     struct Near {
         ZEntityType** entity = nullptr;
         const ZActor* actor = nullptr;
@@ -56,7 +56,7 @@ private:
     };
 
     enum class PutBack : uint8_t {
-        Done,     // the gate is 1 again
+        Done,     // the gate is 1 again, or was never held
         TheGames, // the game has set its own value since: nothing written
         Later,    // 47 or the gate couldn't be read or written: still held
     };
