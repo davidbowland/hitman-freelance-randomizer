@@ -9,6 +9,7 @@
 // writes, renames or deletes another's files.
 
 #include "Edition.h"
+#include "ModSettings.h"
 
 #include <cstdint>
 #include <map>
@@ -20,8 +21,6 @@
 #include <vector>
 
 namespace fr {
-
-struct SettingInfo;
 
 // One [section]'s key = value pairs from an ini text, as the SDK's mINI reads them: a UTF-8 BOM at the start
 // skipped, CRLF and LF line ends both read (the '\r' is trimmed as whitespace), section and key names lowercased,
@@ -105,8 +104,12 @@ struct SmallCopyPlan {
 // loadable snapshot line is seeded, a snapshotWrite of the small mod's value and no write, so what that copy took (or
 // the player changed in the Randomizer since) isn't copied again. dropFlag: p_CopiedBefore, and every row its
 // [settings] has holds a loadable line or gets one from this plan (a value that doesn't load keeps the flag).
+// p_Randomizer: the Randomizer's [settings] now (empty text: no value, so the row's default). Two rows that may not both
+// be 0 (SettingInfo::notBothZero): when a copied 0 would meet the Randomizer's own 0, the small mod's value of the other
+// row (its default when absent or not loadable) is written too, ahead of the 0. Otherwise the Randomizer's other value
+// stays. That extra write adds no snapshot line: the lines hold the small mod's own values, which it doesn't change.
 SmallCopyPlan PlanSmallCopy(Edition p_Small, std::string_view p_Ini, const SettingsSnapshot& p_Snapshot,
-                            bool p_CopiedBefore, bool p_Loaded);
+                            bool p_CopiedBefore, bool p_Loaded, const SettingLookup& p_Randomizer);
 // Every [migration] line the small mod's copies keep: its snapshot lines and CopiedFlagKey. The Randomizer removes
 // them all once the small mod's settings file is gone, so a reinstall starts afresh.
 std::vector<std::string> SmallCopyLines(Edition p_Small);

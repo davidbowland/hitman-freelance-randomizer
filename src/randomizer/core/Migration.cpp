@@ -184,6 +184,43 @@ void PlanRows(const std::vector<const SettingInfo*>& p_Rows,
     }
 }
 
+// The value p_Settings gives the row, as the mod would load it: the row's default when the key is absent or its text
+// doesn't load.
+std::string LoadedOrDefault(const SettingInfo& p_Info,
+                            const std::map<std::string, std::string, std::less<>>& p_Settings) {
+    const auto s_It = p_Settings.find(p_Info.key);
+    return s_It != p_Settings.end() && SettingValueLoads(p_Info, s_It->second) ? LoadedText(p_Info, s_It->second)
+                                                                               : std::string(p_Info.def);
+}
+
+// Adds to p_Write the partner (SettingInfo::notBothZero) of each row whose copy would leave both at 0 in the Randomizer
+// (PlanSmallCopy's comment). p_Settings: the small mod's. p_Randomizer: the Randomizer's present values.
+void KeepPairsAboveZero(const std::vector<const SettingInfo*>& p_Rows,
+                        const std::map<std::string, std::string, std::less<>>& p_Settings,
+                        const SettingLookup& p_Randomizer, Pairs& p_Write) {
+    const auto s_Written = [&p_Write](std::string_view p_Key) {
+        return std::find_if(p_Write.begin(), p_Write.end(),
+                            [p_Key](const auto& p_Entry) { return p_Entry.first == p_Key; });
+    };
+
+    for (const SettingInfo* s_Partner : p_Rows) {
+        if (s_Partner->notBothZero.empty() || s_Written(s_Partner->key) != p_Write.end())
+            continue;
+
+        const auto s_Row = std::find_if(p_Rows.begin(), p_Rows.end(), [s_Partner](const SettingInfo* p_Info) {
+            return p_Info->key == s_Partner->notBothZero;
+        });
+        const auto s_Copied = s_Written(s_Partner->notBothZero);
+
+        if (s_Row == p_Rows.end() || s_Copied == p_Write.end() ||
+            !NotBothZeroPartnerText(**s_Row, s_Copied->second, *s_Partner, p_Randomizer(s_Partner->key)))
+            continue;
+
+        // First: the keys are written one at a time, so a config reload in between never finds both at 0.
+        p_Write.emplace(p_Write.begin(), s_Partner->key, LoadedOrDefault(*s_Partner, p_Settings));
+    }
+}
+
 // Essentials' flat gear slot number, when p_Write copies it, as the Randomizer's settings (PlanSettingsCopy's comment).
 void ConvertGearSlots(Pairs& p_Write) {
     const auto s_It = std::find_if(p_Write.begin(), p_Write.end(),
@@ -385,7 +422,7 @@ std::string SmallSnapshotKey(Edition p_Small, std::string_view p_SettingKey) {
 }
 
 SmallCopyPlan PlanSmallCopy(Edition p_Small, std::string_view p_Ini, const SettingsSnapshot& p_Snapshot,
-                            bool p_CopiedBefore, bool p_Loaded) {
+                            bool p_CopiedBefore, bool p_Loaded, const SettingLookup& p_Randomizer) {
     const auto s_Settings = IniSection(p_Ini, kSettingsSection);
     SmallCopyPlan s_Plan;
 
@@ -397,6 +434,7 @@ SmallCopyPlan PlanSmallCopy(Edition p_Small, std::string_view p_Ini, const Setti
     const auto s_LineKey = [p_Small](std::string_view p_Key) { return SmallSnapshotKey(p_Small, p_Key); };
     PlanRows(s_Rows, s_Settings, p_Snapshot, true, p_CopiedBefore, s_Plan.copies, s_LineKey, s_Plan.write,
              s_Plan.snapshotWrite, s_Plan.invalid);
+    KeepPairsAboveZero(s_Rows, s_Settings, p_Randomizer, s_Plan.write);
 
     if (!p_CopiedBefore)
         return s_Plan;

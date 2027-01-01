@@ -1951,8 +1951,11 @@ void RandomizerMod::CopySmallMod(const StartWork::Peer& p_Peer, StartRun& p_Run,
 
     // No flag key: no release ever set one for this mod.
     const bool s_CopiedBefore = !s_Flag.empty() && m_Core.GetSettingBool(kMigration, s_Flag, false);
+    const fr::SettingLookup s_Randomizer = [this](std::string_view p_Key) {
+        return std::string(m_Core.GetSetting(kSettings, p_Key, "").ToStringView());
+    };
     const fr::SmallCopyPlan s_Plan =
-        fr::PlanSmallCopy(p_Peer.edition, s_Read.bytes, s_Snapshot, s_CopiedBefore, p_Peer.loaded);
+        fr::PlanSmallCopy(p_Peer.edition, s_Read.bytes, s_Snapshot, s_CopiedBefore, p_Peer.loaded, s_Randomizer);
 
     if (!s_Plan.invalid.empty())
         Log("migration: {}: not copied, values this version can't read (it keeps its own): {}", s_Name,
