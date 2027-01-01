@@ -44,8 +44,8 @@ void fr::SetRandomizerCardsDone(bool p_Done) {
     g_RandomizerCardsDone.store(p_Done);
 }
 
-// A paused Freelancer Essentials asks this (PeerRandomizerCardsDone, render thread) before it shows its update card:
-// true once the Randomizer's notice cards of this session are over (fr::SessionCardsDone).
+// A paused Freelancer Essentials or Personalized Timers asks this (PeerRandomizerCardsDone, render thread) before it
+// shows its update card: true once the Randomizer's notice cards of this session are over (fr::SessionCardsDone).
 extern "C" __declspec(dllexport) bool FrRandomizerCardsDone() {
     return g_RandomizerCardsDone.load();
 }

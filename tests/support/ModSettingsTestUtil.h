@@ -34,6 +34,11 @@ inline const ModSettings& SettingsOf(Edition p_Edition) {
     return RandomizerSettings();
 }
 
+// Backup, Footsteps and Timers: one Randomizer feature alone.
+inline bool IsSmallEdition(Edition p_Edition) {
+    return p_Edition != Edition::Randomizer && p_Edition != Edition::Essentials;
+}
+
 // Every row any owner defines.
 inline std::vector<const SettingInfo*> AllRows() {
     return SettingRows({CoreRows(), AiLogRows(), PlaceRows(), QolRows(), TimedRows(), BackupRows(), FootstepsRows(),

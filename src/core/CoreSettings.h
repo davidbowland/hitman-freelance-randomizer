@@ -23,6 +23,8 @@ std::vector<SettingChoiceName> CoreChoiceNames();
 // SettingStartValue for CoreRows.
 std::optional<std::string> CoreStartValue(std::string_view key);
 
+// check_for_updates' help in the mods whose update card shows in the safehouse (UpdateCardInSafehouse).
+extern const std::string_view kSafehouseUpdateHelp;
 // The small editions' next load: none does anything in the safehouse.
 SettingTimingWords SmallLoadWords();
 // A small edition's Logs intro (it may have a single switch). modName: the mod's file name (EditionInfo::modName).

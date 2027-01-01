@@ -44,7 +44,7 @@ constexpr std::array kStarts = {
 
 constinit const std::string_view kGuardUpdateHelp =
     "At each game start, the mod asks GitHub whether a newer version is out and, if so, tells you at the main "
-    "menu, in the safehouse and in this window. Nothing is downloaded unless you choose to update.";
+    "menu and in this window. Nothing is downloaded unless you choose to update.";
 
 std::span<const SettingInfo> PlaceRows() {
     return kRows;

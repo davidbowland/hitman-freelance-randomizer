@@ -54,7 +54,6 @@ public:
     // Nothing to put back: a contract already changed keeps its limits until the next fetch.
     void OnPaused() override { ForgetScene(); }
 
-    bool RunsHere() const override { return m_Core.Active() && m_Core.IsMission(); }
     const char* Icon() const override { return ICON_MD_TIMER; }
 
     // The mission's limit: the mod has no Status tab.

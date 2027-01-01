@@ -55,7 +55,7 @@ static_assert(kPinOnTrue == 0x1544EC99);
 inline constexpr uint32_t kPinUpdateBoth = Hash::Crc32("UpdateBoth");
 static_assert(kPinUpdateBoth == 0x8EB9F166);
 
-// The safehouse map's TravelDestinationTransmitter (qol/mod/ShowdownSelect.h): true selects its location, false cancels.
+// The safehouse's TravelDestinationTransmitter (qol/mod/ShowdownSelect.h): true selects its location, false cancels.
 inline constexpr uint32_t kPinSetTravelDestination = Hash::Crc32("SetTravelDestination");
 static_assert(kPinSetTravelDestination == 0x876CEA2D);
 

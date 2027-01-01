@@ -8,7 +8,7 @@ Every mission plays a little differently. Weapon rarity, guard AI, and payouts a
 
 **Just want the fixes?** [Freelancer Essentials](ESSENTIALS.md) has only the quality-of-life features, with no randomness.
 
-**Just want timed objectives set to your pace?** [Personalized Timers](TIMERS.md) has only the time limits, with no random changes.
+**Just want timed objectives adjusted to your playstyle and past performance?** [Personalized Timers](TIMERS.md) has only the time limits, with no random changes.
 
 **Playing outside Freelancer too?** Two smaller mods each bring one of these features to campaign missions and Freelancer. They can run in escalations too.
 
@@ -98,7 +98,7 @@ Freelancer Essentials has these too.
 - Fix sick NPCs not using the toilet by New York's second-floor waiting lounge
 - Fix Arrange Meeting failing because the meeting never starts
 - In showdowns, the camera marks each suspect's looks, plus the tells and agendas you've seen from them
-- Select the showdown for you on the safehouse map when it's the only mission left
+- Select the showdown for you in the safehouse when it's the only mission left
 - NPCs sick from emetic poison prefer to throw up where you can kill them
   - Adjust how strongly
 - Lose no merces for deaths you didn't cause

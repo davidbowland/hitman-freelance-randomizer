@@ -80,11 +80,6 @@ constexpr std::array kStarts = {
     Start {"timed_pace_percent", +[](const TimedSettings& s) { return SettingText(s.pacePercent); }},
 };
 
-// Doesn't name the safehouse: the update card never shows there (IsUpdateCardScene).
-constexpr std::string_view kUpdateHelp =
-    "At each game start, the mod asks GitHub whether a newer version is out and, if so, tells you at the main menu and "
-    "in this window. Nothing is downloaded unless you choose to update.";
-
 ModSettings Make() {
     ModSettings mod;
     mod.sections = {
@@ -93,7 +88,7 @@ ModSettings Make() {
         {&sections::Advanced, {&groups::Logs}},
     };
     mod.overrides = {
-        {.key = "check_for_updates", .help = kUpdateHelp},
+        {.key = "check_for_updates", .help = kSafehouseUpdateHelp},
         {.key = "log_missions", .help = "Logs each level load, the time limits set, and your times when you win."},
     };
     // Mod enabled is the feature's switch here.

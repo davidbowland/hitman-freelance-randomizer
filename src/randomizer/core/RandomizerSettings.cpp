@@ -625,7 +625,7 @@ std::vector<SectionRows> Tab() {
 // The Randomizer's words for rows other owners define: its features add to what they do or log.
 std::vector<SettingOverride> Words() {
     return {
-        {.key = "check_for_updates", .help = kQolUpdateHelp},
+        {.key = "check_for_updates", .help = kSafehouseUpdateHelp},
         {.key = "log_ai_difficulty",
          .label = "Log: AI difficulty rolls",
          .help = "Logs the AI difficulty values, guard senses and footstep ranges the mod rolls for each mission, and "

@@ -4,24 +4,24 @@
 
 A [ZHMModSDK](https://github.com/OrfeasZ/ZHMModSDK) mod for HITMAN World of Assassination's Freelancer mode.
 
-Freelancer's timed objectives, set to your pace. Win with one, and the next time you get it on that map, its time limit comes from your own past wins. One-click updater included, so you're always current.
+Adjust Freelancer's timed objectives to your playstyle and past performance. The mod remembers how long you take on each map and sets your time limits to match. One-click updater included, so you're always current.
 
 The newest [Freelancer Randomizer](https://github.com/davidbowland/hitman-freelance-randomizer) has the same time limits and win times. If you run both, Personalized Timers pauses while Freelancer Randomizer is on, but still updates itself.
 
 ## Features
 
 - Time limits from your past wins with the same objective on the same map
-  - For Time Trial, your usual time is how long you usually take to kill that many targets
-  - For the objectives whose countdown resets, it's the longest you usually go between resets
-  - Set the percent of your usual time you get, from 50% to 150% (90% by default, so a usual 5:00 becomes 4:30)
+  - Time Trial: based on how long you usually take to kill that many targets
+  - Objectives whose countdown resets: based on the longest you usually go between resets
+  - Choose how tight the limits are, from 50% to 150% of your usual time (90% by default, so a usual 5:00 becomes 4:30)
   - Or turn off **Limits from your past wins** to always use the times you set
-- Times you set, used until you have a win to go by
+- Your own starting limits, used until you win with that objective on that map
   - Time Trial: a base time per mission plus a time per target (2:00 each by default)
   - Get Disguises: 4:00 by default, and the countdown resets each time you put on a new disguise
   - Hide and Seek: 3:00 by default, and the countdown resets each time you enter or leave a closet or crate
   - Silent Takedown: 4:00 by default, and the countdown resets after each unnoticed knockout
   - Timed - Pacify Suspects - Silent, in showdowns: 4:30 by default, and the countdown resets each time you pacify a suspect
-- See the mission's time limit and where it comes from at the top of the **Settings** tab, once the mission has started
+- Once a mission starts, the top of the **Settings** tab shows its time limit and where it comes from
 
 In showdowns, only Timed - Pacify Suspects - Silent uses your past wins. The other timed objectives use the times you set.
 
@@ -76,7 +76,7 @@ To update by hand, repeat installation steps 2 and 3.
   - Freelancer Randomizer's **Mod enabled** is off, and Personalized Timers is still paused after a restart? Your Freelancer Randomizer is an older version that Personalized Timers can't run beside. Update it, or turn FreelancerRandomizer off in the SDK's mod list and restart the game.
 - **You won, but the limit is still the time you set**: only wins with Personalized Timers or the newest Freelancer Randomizer running count, and only for the same objective on the same map. For Time Trial, every mission you win with it counts, even when its time ran out. For Get Disguises, Hide and Seek, Silent Takedown, and Timed - Pacify Suspects - Silent, a win doesn't count if the countdown ran out and you didn't do the objective again after that. Time Trial keeps using your time per target until you win it on that map with two or more targets.
 - **`PersonalizedTimers.dll.old`**: the version an update replaced. Personalized Timers deletes it at the next game start.
-- **Your win times**: `Retail/mods/FreelancerTimes.txt` holds the times your pace comes from: the map, the timed objective, and the times between target deaths or between countdown resets, for up to 20 wins per map and objective. Nothing personal is in it. It stays on your PC, and the mod never sends it. Freelancer Randomizer and Personalized Timers share it. Delete it to reset your pace. The mod's log also contains these times, so a bug report you make can include them.
+- **Your win times**: `Retail/mods/FreelancerTimes.txt` holds the times your limits are based on: the map, the timed objective, and the times between target deaths or between countdown resets, for up to 20 wins per map and objective. Nothing personal is in it. It stays on your PC, and the mod never sends it. Freelancer Randomizer and Personalized Timers share it. Delete it to start over. The mod's log also contains these times, so a bug report you make can include them.
 - **Settings file**: `Retail/mods/personalizedtimers.ini`.
 
 ## License

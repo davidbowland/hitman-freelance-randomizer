@@ -129,7 +129,7 @@ public:
     bool ExistingInstall() const { return m_ExistingInstall; }
 
     // Any thread: a scene the session's notice cards may show in is playing (fr::IsUpdateCardScene): the Freelancer
-    // safehouse; in a small edition instead, the main menu or a mission the mod runs in.
+    // safehouse; in Backup Investigations and Loud Footsteps instead, the main menu or a mission the mod runs in.
     bool CardScenePlaying() const { return m_CardScenePlaying.load(); }
     // Game thread, at start-up: another mod shows the update card this session (Freelancer Essentials beside a
     // Randomizer whose enabled is off), so this one shows none.
@@ -387,8 +387,8 @@ private:
     // A scene the notice cards show in (CardScenePlaying) is playing: set at its eLoading_ScenePlaying (game
     // thread), cleared at the next LoadScene or ClearScene; read by CheckUpdateNotice.
     std::atomic<bool> m_CardScenePlaying = false;
-    // Game thread: a paused mod's last LoadScene was one its card shows in (the Freelancer safehouse, or the main menu
-    // for a small edition), so its eLoading_ScenePlaying sets m_CardScenePlaying (the paused detours do nothing else).
+    // Game thread: a paused mod's last LoadScene was the Freelancer safehouse, where its card shows, so its
+    // eLoading_ScenePlaying sets m_CardScenePlaying (the paused detours do nothing else).
     bool m_PausedCardScene = false;
     // Set in InitUpdates: this build's version, the running ZHMModSDK's (empty when unreadable), and whether this
     // is the first session on a newer version than the player last saw a notice for.
@@ -406,7 +406,7 @@ private:
     // Render thread only: the session's notice, once picked in a scene the cards show in, and the update box's buttons.
     fr::ScreenNotice m_UpdateNotice {kUpdateNoticeSeconds};
     bool m_UpdateNoticePicked = false;
-    // A picked card that waits for another mod's to go (fr::UpdateCardDelaySeconds, fr::UpdateCardWait).
+    // A picked card that waits for another mod's to go (fr::PlanUpdateCardDelay, fr::UpdateCardWait).
     std::optional<fr::UpdateCardWait> m_UpdateNoticeWait;
     fr::UpdateNotice m_UpdateNoticeKind = fr::UpdateNotice::None;
     std::string m_UpdateNoticeVersion;

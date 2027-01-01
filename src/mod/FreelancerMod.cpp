@@ -524,12 +524,12 @@ DEFINE_PLUGIN_DETOUR(FreelancerMod, bool, ZEntitySceneContext_LoadScene, ZEntity
     m_CardScenePlaying.store(false);
 
     if (!m_Active) {
-        // A paused mod changes nothing, but its update card still waits for its scene (CheckUpdateNotice).
+        // A paused mod changes nothing, but its update card still waits for its scene (CheckUpdateNotice): the
+        // safehouse, as only mods that run in Freelancer alone pause.
         const std::string_view s_Type = parameters.m_Type.ToStringView();
         const std::string_view s_Scene = parameters.m_SceneResource.ToStringView();
         const bool s_Safehouse = fr::IsFreelancerScene(s_Type) && !fr::IsFreelancerMission(s_Type, s_Scene);
-        m_PausedCardScene = m_Paused.load() &&
-                            fr::IsUpdateCardScene(fr::BuiltEdition(), s_Safehouse, fr::IsMainMenuScene(s_Scene), false);
+        m_PausedCardScene = m_Paused.load() && s_Safehouse;
         return HookResult<bool>(HookAction::Continue());
     }
 
@@ -651,8 +651,7 @@ DEFINE_PLUGIN_DETOUR(FreelancerMod, void, ZEntitySceneContext_SetLoadingStage, Z
             m_Mod->OnSceneStarted(th);
         }
         else if (stage == ESceneLoadingStage::eLoading_ScenePlaying) {
-            // The updater's notice waits for a scene its card shows in (CheckUpdateNotice): the safehouse, or for a
-            // small edition the main menu or a mission it runs in.
+            // The updater's notice waits for a scene its card shows in (CheckUpdateNotice).
             const bool s_Safehouse = fr::IsFreelancerScene(m_Type) && !m_IsMission;
 
             if (fr::IsUpdateCardScene(fr::BuiltEdition(), s_Safehouse, fr::IsMainMenuScene(m_Scene), m_Mod->RunsHere()))

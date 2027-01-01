@@ -166,7 +166,7 @@ TEST_CASE("settings table: rows are well formed") {
             // checkbox, in the row's section, before it (the row is drawn under it).
             const fr::SettingInfo* parent = fr::FindSetting(SettingsOf(e), parentKey);
 
-            if (!parent && fr::IsSmallEdition(e))
+            if (!parent && fr::test::IsSmallEdition(e))
                 continue;
 
             REQUIRE(parent != nullptr);
@@ -297,7 +297,7 @@ TEST_CASE("settings table: every group is in a section, the sections in the tab'
 
         // Safehouse's one group, "Coin, crate, fishing and gear": a fold-out in the Randomizer, right under the section
         // in Essentials.
-        if (!fr::IsSmallEdition(e)) {
+        if (!fr::test::IsSmallEdition(e)) {
             CHECK(fr::SettingSectionGroups(mod, fr::sections::Safehouse) ==
                   std::vector<const fr::SettingGroup*> {&fr::groups::Safehouse});
             CHECK(fr::SettingGroupIsSection(mod, fr::groups::Safehouse) == (e == fr::Edition::Essentials));
@@ -563,7 +563,7 @@ TEST_CASE("settings table: only the Randomizer and Essentials say a change waits
     for (const fr::Edition e : kEditions) {
         CAPTURE(e);
         CHECK((fr::SettingAppliesText(SettingsOf(e), fr::SettingApplies::NextLoad).find("safehouse") !=
-               std::string_view::npos) == !fr::IsSmallEdition(e));
+               std::string_view::npos) == !fr::test::IsSmallEdition(e));
     }
 }
 
@@ -1129,7 +1129,7 @@ TEST_CASE("settings table: every checkbox list is A-Z by label") {
         const size_t logs = checkSortedSwitches(fr::groups::Logs);
 
         // The small editions have no testing tools.
-        if (fr::IsSmallEdition(e)) {
+        if (fr::test::IsSmallEdition(e)) {
             if (fr::WorksOutsideFreelancer(e))
                 CHECK(checkSortedSwitches(fr::groups::Places) > 1);
 
@@ -1336,11 +1336,11 @@ TEST_CASE("settings table: the small editions' words don't name what they lack")
         }
     }
 
-    // Personalized Timers' update card never shows in the safehouse, and it has no random limits.
+    // Personalized Timers has no random limits.
     for (const fr::SettingInfo* info : SettingsOf(fr::Edition::Timers).rows) {
         CAPTURE(info->key);
 
-        for (const std::string_view word : {"safehouse", "random", "Randomizer"}) {
+        for (const std::string_view word : {"random", "Randomizer"}) {
             CAPTURE(word);
             CHECK(fr::SettingLabel(SettingsOf(fr::Edition::Timers), *info).find(word) == std::string_view::npos);
             CHECK(fr::SettingHelp(SettingsOf(fr::Edition::Timers), *info).find(word) == std::string_view::npos);

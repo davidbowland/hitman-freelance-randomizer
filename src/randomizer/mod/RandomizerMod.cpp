@@ -1493,7 +1493,7 @@ void RandomizerMod::DrawNotices() {
     PickMigrationCard();
     const bool s_Visible = m_MigrationCard.Visible(ImGui::GetTime());
 
-    // For a paused Freelancer Essentials, whose update card waits until these are over (FrRandomizerCardsDone).
+    // For the paused mods, whose update cards wait until these are over (FrRandomizerCardsDone).
     fr::SessionCards s_Cards;
     s_Cards.shown = m_SessionOn.load();
     s_Cards.editionCardPicked = m_MigrationCardPicked;
@@ -1668,7 +1668,7 @@ void RandomizerMod::CheckOtherMods() {
         // Essentials can run, and the Status tab says how to switch.
         if (s_Peer.loaded) {
             m_EssentialsCanRun.store(true);
-            m_Core.SuppressUpdateCard(); // Essentials may draw one
+            m_Core.SuppressUpdateCard(); // Essentials may draw one (Timers' waits a turn instead)
             Log("migration: Freelancer Essentials is loaded ({}) and can run; Freelancer Randomizer is off this "
                 "session, so it copies nothing",
                 s_Path);

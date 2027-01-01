@@ -41,7 +41,7 @@ Every feature is on from the start, except that **Gear slots** starts at 15, whi
 - Fix sick NPCs not using the toilet by New York's second-floor waiting lounge
 - Fix Arrange Meeting failing because the meeting never starts
 - In showdowns, the camera marks each suspect's looks, plus the tells and agendas you've seen from them
-- Select the showdown for you on the safehouse map when it's the only mission left
+- Select the showdown for you in the safehouse when it's the only mission left
 - NPCs sick from emetic poison prefer to throw up where you can kill them
   - Adjust how strongly
 - Lose no merces for deaths you didn't cause

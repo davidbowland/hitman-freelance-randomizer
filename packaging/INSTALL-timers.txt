@@ -1,9 +1,9 @@
 Personalized Timers @VERSION@ - how to install
 
 Personalized Timers is a mod for HITMAN World of Assassination's Freelancer
-mode. Win with a timed objective, and the next time you get it on that map, its
-time limit comes from your own past wins. It needs ZHMModSDK, the mod loader,
-installed first.
+mode. It adjusts timed objectives to your playstyle and past performance: it
+remembers how long you take on each map and sets your time limits to match. It
+needs ZHMModSDK, the mod loader, installed first.
 
 The newest Freelancer Randomizer has the same time limits. Once its Settings tab
 has Timed objectives, you don't need this mod. While Freelancer Randomizer is
@@ -36,11 +36,11 @@ If you report a bug, check the mod's logs before you share them. They hold your
 win times and file paths on your PC.
 
 To update: Personalized Timers checks GitHub for new versions when the game
-starts and tells you at the main menu. Press ~, click Personalized Timers, and
-click "Update to <version>" at the top of its window, then restart the game. To
-update by hand instead, repeat steps 2 to 4 with the newest Personalized Timers
-zip. To stop the mod from checking, turn off "Check for updates" in the Settings
-tab (General).
+starts and tells you on your first safehouse visit. Press ~, click Personalized
+Timers, and click "Update to <version>" at the top of its window, then restart
+the game. To update by hand instead, repeat steps 2 to 4 with the newest
+Personalized Timers zip. To stop the mod from checking, turn off "Check for
+updates" in the Settings tab (General).
 
 To uninstall: close the game and delete Retail\mods\PersonalizedTimers.dll.
 To remove its settings, logs and other files too, delete every file in

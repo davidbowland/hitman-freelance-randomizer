@@ -92,6 +92,10 @@ std::optional<std::string> CoreStartValue(std::string_view key) {
     return at->value(Config {});
 }
 
+constinit const std::string_view kSafehouseUpdateHelp =
+    "At each game start, the mod asks GitHub whether a newer version is out and, if so, tells you in the "
+    "safehouse and in this window. Nothing is downloaded unless you choose to update.";
+
 SettingTimingWords SmallLoadWords() {
     return {SettingApplies::NextLoad,
             "at the next mission start or restart",
