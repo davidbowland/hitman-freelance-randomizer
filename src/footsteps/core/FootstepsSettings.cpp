@@ -118,7 +118,7 @@ ModSettings Make() {
     mod.intros = {GuardLogsIntro(EditionOf(Edition::Footsteps).modName)};
     mod.choiceNames = CoreChoiceNames();
     // Built, then moved in: GCC 13 warns falsely (array-bounds) when a one-entry list is assigned directly.
-    mod.timings = std::vector {GuardLoadWords()};
+    mod.timings = std::vector {SmallLoadWords()};
     mod.topicsToLoad = {&topics::Missions, &topics::AiDifficulty};
     mod.topicsToShow = mod.topicsToLoad;
     mod.startValues = {CoreStartValue, PlaceStartValue, FootstepsStartValue};

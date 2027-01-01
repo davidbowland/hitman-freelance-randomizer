@@ -4,6 +4,7 @@
 #include "support/ModSettingsTestUtil.h"
 
 #include <algorithm>
+#include <iterator>
 #include <optional>
 #include <set>
 #include <string>
@@ -11,6 +12,7 @@
 #include <utility>
 #include <vector>
 
+using fr::test::IsSmallEdition;
 using fr::test::kEditions;
 using fr::test::SettingsOf;
 
@@ -57,86 +59,161 @@ TEST_CASE("edition: only the Randomizer and Essentials run the quality-of-life f
         const bool holdsQol = std::any_of(rows.begin(), rows.end(), [e](const fr::SettingInfo& info) {
             return fr::FindSetting(SettingsOf(e), info.key) != nullptr;
         });
-        CHECK(holdsQol == !fr::IsSmallEdition(e));
+        CHECK(holdsQol == !IsSmallEdition(e));
     }
 }
 
-TEST_CASE(
-    "edition: the update card's scenes: the safehouse for the Randomizer and Essentials, else a small edition's") {
+TEST_CASE("edition: the update card's scenes: the safehouse, or the main menu and missions for a mod that runs there") {
     for (const fr::Edition e : kEditions) {
         CAPTURE(e);
-        const bool small = fr::IsSmallEdition(e);
+        const bool outside = fr::WorksOutsideFreelancer(e);
 
-        CHECK(fr::IsUpdateCardScene(e, true, false, false) == !small);
-        CHECK(fr::IsUpdateCardScene(e, false, true, false) == small);
-        CHECK(fr::IsUpdateCardScene(e, false, false, true) == small);
-        CHECK(fr::IsUpdateCardScene(e, false, true, true) == small);
+        CHECK(fr::IsUpdateCardScene(e, true, false, false) == !outside);
+        CHECK(fr::IsUpdateCardScene(e, false, true, false) == outside);
+        CHECK(fr::IsUpdateCardScene(e, false, false, true) == outside);
         // A mission the edition doesn't run in.
         CHECK_FALSE(fr::IsUpdateCardScene(e, false, false, false));
     }
 }
 
-TEST_CASE("edition: loaded small editions' update cards follow one another, and every card shows") {
-    constexpr double card = 12.0;
+namespace {
 
-    // Every set of loaded editions, each one asking with the others as its peers, all picking their notice at once in
-    // the same scene.
-    for (unsigned loaded = 1; loaded < (1u << kEditions.size()); ++loaded) {
-        CAPTURE(loaded);
-        std::vector<std::pair<double, double>> smallCards; // [shown, gone)
+enum class RandomizerIs { Absent, Off, On, OnButCantSay };
 
-        for (size_t i = 0; i < kEditions.size(); ++i) {
-            if (!(loaded & (1u << i)))
-                continue;
+struct ShownCard {
+    fr::Edition edition;
+    double from = 0.0;
+};
 
-            std::vector<fr::Edition> peers;
+// The cards of one session, in the order shown. Every loaded edition has an update to announce and settles at once. The
+// scene its cards show in plays until p_LeftAt, then again from p_BackAt on.
+std::vector<ShownCard> PlaySession(const std::vector<fr::Edition>& p_Loaded, RandomizerIs p_Randomizer,
+                                   bool p_Safehouse, double p_LeftAt, double p_BackAt) {
+    constexpr double card = fr::kNoticeCardSeconds;
+    const bool on = p_Randomizer == RandomizerIs::On || p_Randomizer == RandomizerIs::OnButCantSay;
+    const auto loaded = [&p_Loaded](fr::Edition e) {
+        return std::find(p_Loaded.begin(), p_Loaded.end(), e) != p_Loaded.end();
+    };
+    std::vector<ShownCard> shown;
+    std::vector<std::pair<fr::Edition, fr::UpdateCardWait>> waits;
+    std::optional<double> copyFrom;   // the active Randomizer's settings-copy notice card
+    std::optional<double> updateFrom; // the Randomizer's update card
 
-            // Last edition first: the peers' order doesn't matter.
-            for (size_t j = kEditions.size(); j-- > 0;) {
-                if (j != i && (loaded & (1u << j)))
-                    peers.push_back(kEditions[j]);
+    for (const fr::Edition e : p_Loaded) {
+        if (e == fr::Edition::Randomizer || !fr::IsUpdateCardScene(e, p_Safehouse, !p_Safehouse, false))
+            continue;
+
+        std::vector<fr::Edition> peers;
+        std::copy_if(p_Loaded.begin(), p_Loaded.end(), std::back_inserter(peers),
+                     [e](fr::Edition peer) { return peer != e; });
+        // An active Randomizer pauses the mods that run in Freelancer alone.
+        waits.emplace_back(
+            e, fr::UpdateCardWait(0.0, fr::PlanUpdateCardDelay(e, peers, card, on && !fr::WorksOutsideFreelancer(e))));
+    }
+
+    for (double now = 0.0; now < p_BackAt + 200.0; now += 0.5) {
+        const bool playing = now < p_LeftAt || now >= p_BackAt;
+
+        if (loaded(fr::Edition::Randomizer) && p_Safehouse && playing) {
+            if (on && !copyFrom) {
+                copyFrom = now;
+                shown.push_back({fr::Edition::Randomizer, now});
             }
 
-            // No active Randomizer: Essentials runs, or the Randomizer is off and shows no card.
-            const double delay = fr::UpdateCardDelaySeconds(kEditions[i], peers, card, false);
-            CHECK(delay >= 0.0);
-            // An active Randomizer changes only a paused Essentials' wait.
-            if (kEditions[i] != fr::Edition::Essentials)
-                CHECK(fr::UpdateCardDelaySeconds(kEditions[i], peers, card, true) == delay);
+            const bool suppressed = !on && loaded(fr::Edition::Essentials);
 
-            if (fr::IsSmallEdition(kEditions[i])) {
-                smallCards.emplace_back(delay, delay + card);
-            }
-            else {
-                // Their cards show in the safehouse only, where a small edition's never does: no wait.
-                CHECK(delay == 0.0);
+            if (!updateFrom && !suppressed && (!on || now >= *copyFrom + card)) {
+                updateFrom = now;
+                shown.push_back({fr::Edition::Randomizer, now});
             }
         }
 
-        std::sort(smallCards.begin(), smallCards.end());
+        std::optional<bool> done;
 
-        if (!smallCards.empty())
-            CHECK(smallCards.front().first == 0.0); // the first one doesn't wait
+        if (p_Randomizer == RandomizerIs::On)
+            done = fr::SessionCardsDone({.shown = true,
+                                         .editionCardPicked = copyFrom.has_value(),
+                                         .editionCardVisible = copyFrom && now < *copyFrom + card,
+                                         .updatePicked = updateFrom.has_value(),
+                                         .updateWaiting = false,
+                                         .updateVisible = updateFrom && now < *updateFrom + card});
 
-        // Never two on screen at once, the next one shown a gap after the last one went.
-        for (size_t k = 1; k < smallCards.size(); ++k)
-            CHECK(smallCards[k].first >= smallCards[k - 1].second + fr::kUpdateCardGapSeconds);
+        std::erase_if(waits, [&](auto& wait) {
+            if (!wait.second.Due(now, done, playing))
+                return false;
+
+            shown.push_back({wait.first, now});
+            return true;
+        });
+    }
+
+    CHECK(waits.empty()); // every card shows
+    return shown;
+}
+
+} // namespace
+
+TEST_CASE("edition: no two loaded mods' cards overlap, and they show in the editions' order") {
+    for (unsigned set = 1; set < (1u << kEditions.size()); ++set) {
+        CAPTURE(set);
+        std::vector<fr::Edition> loaded;
+
+        // Last edition first: the peers' order doesn't matter.
+        for (size_t i = kEditions.size(); i-- > 0;) {
+            if (set & (1u << i))
+                loaded.push_back(kEditions[i]);
+        }
+
+        const bool hasRandomizer = loaded.back() == fr::Edition::Randomizer;
+        const std::vector<RandomizerIs> states =
+            hasRandomizer ? std::vector {RandomizerIs::Off, RandomizerIs::On, RandomizerIs::OnButCantSay}
+                          : std::vector {RandomizerIs::Absent};
+
+        for (const RandomizerIs state : states) {
+            CAPTURE(static_cast<int>(state));
+
+            for (const bool safehouse : {true, false}) {
+                CAPTURE(safehouse);
+
+                // The player stays, or leaves during any card or wait and comes back much later.
+                for (double leftAt = 1.0; leftAt <= 61.0; leftAt += 4.0) {
+                    CAPTURE(leftAt);
+                    const std::vector<ShownCard> shown = PlaySession(loaded, state, safehouse, leftAt, 300.0);
+
+                    if (!shown.empty())
+                        CHECK(shown.front().from == 0.0); // the first one doesn't wait
+
+                    for (size_t k = 1; k < shown.size(); ++k) {
+                        CAPTURE(k);
+                        CHECK(shown[k - 1].edition <= shown[k].edition);
+                        // The Randomizer's own two cards follow each other without a gap.
+                        const double gap =
+                            shown[k].edition == fr::Edition::Randomizer ? 0.0 : fr::kUpdateCardGapSeconds;
+                        CHECK(shown[k].from >= shown[k - 1].from + fr::kNoticeCardSeconds + gap);
+                    }
+                }
+            }
+        }
     }
 }
 
-TEST_CASE("edition: a paused Essentials' update card follows both of the Randomizer's safehouse cards") {
+TEST_CASE("edition: a card waits only for the cards that share its scene") {
+    using E = fr::Edition;
     constexpr double card = fr::kNoticeCardSeconds;
-    const std::vector<fr::Edition> peers {fr::Edition::Randomizer};
+    constexpr double turn = card + fr::kUpdateCardGapSeconds;
+    const auto delay = [](E built, std::vector<E> peers) {
+        return fr::PlanUpdateCardDelay(built, peers, card, false).seconds;
+    };
 
-    // The Randomizer posts its settings-copy notice card as the safehouse plays, and its update card the moment that
-    // one is gone; Essentials picks its notice as the same scene plays.
-    const double copyGone = card;
-    const double updateGone = copyGone + card;
-    const double delay = fr::UpdateCardDelaySeconds(fr::Edition::Essentials, peers, card, true);
-    CHECK(delay >= updateGone + fr::kUpdateCardGapSeconds);
-
-    // Running beside a Randomizer that is off (it shows no card): no wait.
-    CHECK(fr::UpdateCardDelaySeconds(fr::Edition::Essentials, peers, card, false) == 0.0);
+    CHECK(delay(E::Timers, {}) == 0.0);
+    CHECK(delay(E::Timers, {E::Backup, E::Footsteps}) == 0.0);
+    CHECK(delay(E::Timers, {E::Essentials}) == turn);
+    CHECK(delay(E::Timers, {E::Randomizer}) == turn);
+    // Beside Essentials, a Randomizer that is off shows no card.
+    CHECK(delay(E::Timers, {E::Randomizer, E::Essentials}) == turn);
+    CHECK(delay(E::Essentials, {E::Randomizer, E::Backup, E::Footsteps, E::Timers}) == 0.0);
+    CHECK(delay(E::Backup, {E::Randomizer, E::Essentials, E::Footsteps, E::Timers}) == 0.0);
+    CHECK(delay(E::Footsteps, {E::Randomizer, E::Essentials, E::Timers}) == 0.0);
 }
 
 TEST_CASE("edition: SessionCardsDone holds once every card is picked and gone, or none is shown") {
@@ -164,7 +241,7 @@ TEST_CASE("edition: SessionCardsDone holds once every card is picked and gone, o
 
 TEST_CASE("edition: UpdateCardWait follows the Randomizer's answer, plus the gap") {
     constexpr double gap = fr::kUpdateCardGapSeconds;
-    fr::UpdateCardWait wait(100.0, 28.0);
+    fr::UpdateCardWait wait(100.0, {.seconds = 28.0, .afterRandomizer = gap});
 
     // The Randomizer's cards run late (its updater settles at 150): no card, however long past the fixed delay.
     CHECK_FALSE(wait.Due(130.0, false, true));
@@ -179,19 +256,28 @@ TEST_CASE("edition: UpdateCardWait follows the Randomizer's answer, plus the gap
 }
 
 TEST_CASE("edition: UpdateCardWait waits for a card scene, and an older Randomizer's fixed delay") {
-    fr::UpdateCardWait left(0.0, 28.0);
-    // Its turn came while the player was away from the safehouse: the next visit shows it.
+    constexpr double gap = fr::kUpdateCardGapSeconds;
+    // Its turn came while the player was away from the safehouse: the wait starts over at the next visit.
+    fr::UpdateCardWait left(0.0, {.seconds = 28.0, .afterRandomizer = gap});
     CHECK_FALSE(left.Due(40.0, true, false));
     CHECK_FALSE(left.Due(45.0, true, false));
-    CHECK(left.Due(300.0, true, true));
+    CHECK_FALSE(left.Due(300.0, true, true));
+    CHECK(left.Due(300.0 + gap, true, true));
 
-    // No answer (a Randomizer from before FrRandomizerCardsDone, or a small mod): the fixed delay.
-    fr::UpdateCardWait fixed(10.0, 28.0);
-    CHECK_FALSE(fixed.Due(37.9, std::nullopt, true));
-    CHECK_FALSE(fixed.Due(38.0, std::nullopt, false));
-    CHECK(fixed.Due(38.0, std::nullopt, true));
+    // No answer (a Randomizer from before FrRandomizerCardsDone): the fixed delay, from the last moment away.
+    fr::UpdateCardWait older(10.0, {.seconds = 28.0, .afterRandomizer = gap});
+    CHECK_FALSE(older.Due(37.0, std::nullopt, true));
+    CHECK_FALSE(older.Due(37.5, std::nullopt, false));
+    CHECK_FALSE(older.Due(65.0, std::nullopt, true));
+    CHECK(older.Due(65.5, std::nullopt, true));
+
+    // No active Randomizer: a turn that came while away is due at the next scene.
+    fr::UpdateCardWait fixed(10.0, {.seconds = 14.0, .afterRandomizer = {}});
+    CHECK_FALSE(fixed.Due(23.5, std::nullopt, true));
+    CHECK_FALSE(fixed.Due(24.0, std::nullopt, false));
+    CHECK(fixed.Due(300.0, std::nullopt, true));
 
     // A clock that went back (a new ImGui context): at once.
-    fr::UpdateCardWait reset(50.0, 28.0);
+    fr::UpdateCardWait reset(50.0, {.seconds = 28.0, .afterRandomizer = gap});
     CHECK(reset.Due(1.0, false, false));
 }

@@ -57,6 +57,8 @@ public:
     // What the mod (Mod.h) reaches; each on the thread its caller's detour runs on.
     ProRepository& Repo() { return m_Repo; }
     const fr::Config& Config() const { return m_Config; }
+    // Any thread: the features act (the mod is on and not paused).
+    bool Active() const { return m_Active.load(); }
 
     // A Settings tab key's value; a missing key gets its default written. The numbers are within their row's range: one
     // outside it becomes the nearest end, and text that isn't a number the default, both saved to the ini and logged.
@@ -90,7 +92,7 @@ public:
     bool HasSetting(const ZString& p_Section, const ZString& p_Name);
     void RemoveSetting(const ZString& p_Section, const ZString& p_Name);
 
-    // Render thread: the ini's text per key as the Settings tab shows it now, before the mod reads it again.
+    // Any thread: the ini's text per key as the Settings tab shows it now, before the mod reads it again.
     std::map<std::string, std::string> MenuValues() { return m_SettingsMenu.Values(); }
     // Holds off the Settings tab's writes while several keys are read together.
     [[nodiscard]] std::unique_lock<std::recursive_mutex> LockSettings() { return std::unique_lock(m_SettingsMutex); }
@@ -385,8 +387,8 @@ private:
     // A scene the notice cards show in (CardScenePlaying) is playing: set at its eLoading_ScenePlaying (game
     // thread), cleared at the next LoadScene or ClearScene; read by CheckUpdateNotice.
     std::atomic<bool> m_CardScenePlaying = false;
-    // Game thread: a paused mod's last LoadScene was the Freelancer safehouse's, so its eLoading_ScenePlaying sets
-    // m_CardScenePlaying (the paused detours do nothing else).
+    // Game thread: a paused mod's last LoadScene was the Freelancer safehouse, where its card shows, so its
+    // eLoading_ScenePlaying sets m_CardScenePlaying (the paused detours do nothing else).
     bool m_PausedCardScene = false;
     // Set in InitUpdates: this build's version, the running ZHMModSDK's (empty when unreadable), and whether this
     // is the first session on a newer version than the player last saw a notice for.
@@ -404,7 +406,7 @@ private:
     // Render thread only: the session's notice, once picked in a scene the cards show in, and the update box's buttons.
     fr::ScreenNotice m_UpdateNotice {kUpdateNoticeSeconds};
     bool m_UpdateNoticePicked = false;
-    // A picked card that waits for another mod's to go (fr::UpdateCardDelaySeconds, fr::UpdateCardWait).
+    // A picked card that waits for another mod's to go (fr::PlanUpdateCardDelay, fr::UpdateCardWait).
     std::optional<fr::UpdateCardWait> m_UpdateNoticeWait;
     fr::UpdateNotice m_UpdateNoticeKind = fr::UpdateNotice::None;
     std::string m_UpdateNoticeVersion;

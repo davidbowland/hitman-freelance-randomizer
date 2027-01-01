@@ -74,7 +74,8 @@ public:
                                             const std::optional<fr::LoadoutState>& p_Departure)>& f) const;
     // A CPD value as the CpdSets merged so far left it (the live state), or empty when none carried it.
     std::optional<int32_t> LiveInt(std::string_view p_Key) const;
-    // OptinPayoutObjective of the live state (the prestige shuffle's log, the Arrange Meeting fix).
+    // OptinPayoutObjective of the live state (the prestige shuffle's log, the Arrange Meeting fix, the timed objectives'
+    // status).
     std::optional<int32_t> LiveOptinObjective() const;
     // The items the CPD says the player owns as the CpdSets merged so far left them (the live state):
     // PersistentItems (the gear wall), TransientItems (the Freelancer tools), InventoryItems (packed) and

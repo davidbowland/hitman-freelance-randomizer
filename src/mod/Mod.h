@@ -97,7 +97,7 @@ public:
         (void)p_Check;
         return p_Now;
     }
-    // The mod ran until this check, which paused it: puts back every change and forgets the scene.
+    // The mod ran until this check, which paused it: puts back what can be put back and forgets the scene.
     virtual void OnPaused() {}
     // After a check, whatever it found, once a pause is done.
     virtual void OnActiveChecked(fr::PeerCheck p_Check, ActiveState p_Now) {
@@ -151,7 +151,7 @@ public:
     // The mod may run in missions outside Freelancer: the log names a scene's mission kind, any mission is bracketed
     // for the bug report, and the player may never visit the safehouse. Any thread.
     virtual bool RunsOutsideFreelancer() const { return false; }
-    // The mod runs its feature in the scene now playing, so the update card of a mod that runs outside Freelancer may
+    // The mod runs its feature in the scene now playing, so Backup Investigations' or Loud Footsteps' update card may
     // show there (fr::IsUpdateCardScene).
     virtual bool RunsHere() const { return false; }
     // OnSceneRecorded logs the "load scene" line, so FreelancerMod doesn't.

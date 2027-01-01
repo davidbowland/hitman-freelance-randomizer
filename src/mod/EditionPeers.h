@@ -1,8 +1,9 @@
 #pragma once
 
-// Another edition's DLL in this process: Freelancer Essentials looks for the Randomizer (an active one pauses it),
-// Backup Investigations and Loud Footsteps do too (an active one handles Freelancer) and for the small edition whose
-// update card goes before theirs, and the Randomizer looks for the editions whose settings it copies. Any thread.
+// Another edition's DLL in this process: Freelancer Essentials and Personalized Timers look for the
+// Randomizer (an active one pauses them), Backup Investigations and Loud Footsteps do too (an active one handles
+// Freelancer), each looks for those whose update cards go before its own, and the Randomizer looks for the
+// editions whose settings it copies. Any thread.
 
 #include "Edition.h"
 
@@ -21,5 +22,5 @@ struct PeerModule {
 PeerModule FindPeer(fr::Edition p_Other);
 // The loaded Randomizer's FrRandomizerCardsDone answer (whether its notice cards of this session are over,
 // fr::SessionCardsDone); empty when it isn't loaded or has no such export (a release from before it). Without
-// FindPeer's file lookup: a paused Essentials asks every frame while its card waits.
+// FindPeer's file lookup: a paused mod asks every frame while its card waits.
 std::optional<bool> PeerRandomizerCardsDone();

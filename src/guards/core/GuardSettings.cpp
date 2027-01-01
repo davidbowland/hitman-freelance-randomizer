@@ -1,5 +1,6 @@
 #include "GuardSettings.h"
 
+#include "CoreSettings.h"
 #include "Places.h"
 
 #include <algorithm>
@@ -43,7 +44,7 @@ constexpr std::array kStarts = {
 
 constinit const std::string_view kGuardUpdateHelp =
     "At each game start, the mod asks GitHub whether a newer version is out and, if so, tells you at the main "
-    "menu, in the safehouse and in this window. Nothing is downloaded unless you choose to update.";
+    "menu and in this window. Nothing is downloaded unless you choose to update.";
 
 std::span<const SettingInfo> PlaceRows() {
     return kRows;
@@ -59,21 +60,8 @@ std::optional<std::string> PlaceStartValue(std::string_view p_Key) {
     return at->value(PlaceChoices {});
 }
 
-SettingTimingWords GuardLoadWords() {
-    return {SettingApplies::NextLoad,
-            "at the next mission start or restart",
-            "the next mission start or restart",
-            "next mission",
-            {}};
-}
-
 SettingIntroOverride GuardLogsIntro(std::string_view p_ModName) {
-    const std::string file = std::string(p_ModName) + ".log";
-    return {&groups::Logs,
-            "What the mod did, and why it did nothing when it didn't, goes into the log file, " + file +
-                ", next to the mod. Turn a log setting off to leave its lines out; nothing in the game changes. Some "
-                "lines are always written: the mod loading, the settings it read, the guards it sends to check, and "
-                "errors. The log holds file paths on your PC: check it before you share it."};
+    return SmallLogsIntro(p_ModName, "the guards it sends to check, ", "file paths on your PC");
 }
 
 } // namespace fr

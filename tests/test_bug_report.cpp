@@ -802,7 +802,7 @@ TEST_CASE("bug report: report text heads with the context's edition and lists th
     CHECK(Has(s_Randomizer, "  pickup_notice = false\n"));
 }
 
-TEST_CASE("bug report: report text names the mission kind in the small editions only") {
+TEST_CASE("bug report: report text names the mission kind in the editions that work outside Freelancer only") {
     for (const fr::Edition s_Edition : {fr::Edition::Backup, fr::Edition::Footsteps}) {
         fr::ReportContext s_Context = Context();
         s_Context.edition = s_Edition;
@@ -828,7 +828,8 @@ TEST_CASE("bug report: report text names the mission kind in the small editions 
         CHECK(Has(fr::ReportText(s_Context, "x", ReportRange::Last10Min, ""), "\nMission kind: none\n"));
     }
 
-    for (const fr::Edition s_Edition : {fr::Edition::Randomizer, fr::Edition::Essentials}) {
+    for (const fr::Edition s_Edition : {fr::Edition::Randomizer, fr::Edition::Essentials, fr::Edition::Timers}) {
+        CAPTURE(s_Edition);
         fr::ReportContext s_Context = Context();
         s_Context.edition = s_Edition;
         s_Context.modSettings = &fr::test::SettingsOf(s_Edition);
@@ -836,6 +837,8 @@ TEST_CASE("bug report: report text names the mission kind in the small editions 
         const std::string s_Text = fr::ReportText(s_Context, "x", ReportRange::Last10Min, "");
         CHECK(Has(s_Text, "\nFreelancer mission: yes\n"));
         CHECK_FALSE(Has(s_Text, "Mission kind"));
+        s_Context.freelancerMission = false;
+        CHECK(Has(fr::ReportText(s_Context, "x", ReportRange::Last10Min, ""), "\nFreelancer mission: no\n"));
     }
 }
 
@@ -849,6 +852,16 @@ TEST_CASE("bug report: a small edition's report lists its own settings") {
     CHECK(Has(s_Text, "  where_campaign = true\n"));
     CHECK(Has(s_Text, "  backup_guard_chance = 40\n"));
     CHECK_FALSE(Has(s_Text, "footsteps_walk"));
+
+    // timed_objectives and timed_random are the Randomizer's alone.
+    s_Context.edition = fr::Edition::Timers;
+    s_Context.modSettings = &fr::test::SettingsOf(fr::Edition::Timers);
+    s_Context.settings = {{"timed_pace_percent", "80"}, {"timed_objectives", "false"}, {"timed_random", "true"}};
+    const std::string s_Timers = fr::ReportText(s_Context, "x", ReportRange::Last10Min, "");
+    CHECK(s_Timers.starts_with("Personalized Timers bug report\n"));
+    CHECK(Has(s_Timers, "  timed_pace_percent = 80\n"));
+    CHECK_FALSE(Has(s_Timers, "timed_objectives"));
+    CHECK_FALSE(Has(s_Timers, "timed_random"));
 }
 
 TEST_CASE("bug report: UTC offsets are written with their sign") {

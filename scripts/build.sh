@@ -1,7 +1,8 @@
 #!/usr/bin/env bash
 # Cross-builds one DLL and PDB per mod in the fl-randomizer-build Docker image, in build/:
-# FreelancerRandomizer, FreelancerEssentials, BackupInvestigations and LoudFootsteps (.dll and .pdb).
-# FR_EDITIONS picks the mods: any of randomizer, essentials, backup and footsteps, separated by ";",
+# FreelancerRandomizer, FreelancerEssentials, BackupInvestigations, LoudFootsteps and
+# PersonalizedTimers (.dll and .pdb).
+# FR_EDITIONS picks the mods: any of randomizer, essentials, backup, footsteps and timers, separated by ";",
 # "," or spaces; "all" (the default); or "both" for randomizer and essentials. So
 # FR_EDITIONS=essentials builds Freelancer Essentials alone. CMake rejects an unknown name.
 # FR_DWARF=ON also puts DWARF debug info (for GDB under Proton) in the DLLs, which makes them several

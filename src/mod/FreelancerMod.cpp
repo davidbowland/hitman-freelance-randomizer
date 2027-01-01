@@ -64,6 +64,9 @@ const std::string& SettingsFile() {
 
 } // namespace
 
+// Before the destructor, which clears its instance.
+DEFINE_ZHM_PLUGIN(FreelancerMod)
+
 FreelancerMod::~FreelancerMod() {
     // First, as the SDK did for the plugin's own detours before this: the mod's go before anything is restored.
     m_Mod->Unload();
@@ -80,6 +83,10 @@ FreelancerMod::~FreelancerMod() {
 
     // Unloaded at runtime (from the SDK's mod list): put back every value still patched.
     fr::RunAll<Feature>(m_Lists.restore, [](Feature& p_Feature) { p_Feature.Restore("mod unload"); });
+
+    // The DLL can stay loaded after this (a feature kept it: TimedObjectives::RemoveDetour). Loaded again, the mod then
+    // starts with a new object, not this one.
+    g_FreelancerMod_Instance = nullptr;
 }
 
 void FreelancerMod::Init() {
@@ -517,10 +524,12 @@ DEFINE_PLUGIN_DETOUR(FreelancerMod, bool, ZEntitySceneContext_LoadScene, ZEntity
     m_CardScenePlaying.store(false);
 
     if (!m_Active) {
-        // A paused mod changes nothing, but its update card still waits for the safehouse (CheckUpdateNotice).
+        // A paused mod changes nothing, but its update card still waits for its scene (CheckUpdateNotice): the
+        // safehouse, as only mods that run in Freelancer alone pause.
         const std::string_view s_Type = parameters.m_Type.ToStringView();
-        m_PausedCardScene = m_Paused.load() && fr::IsFreelancerScene(s_Type) &&
-                            !fr::IsFreelancerMission(s_Type, parameters.m_SceneResource.ToStringView());
+        const std::string_view s_Scene = parameters.m_SceneResource.ToStringView();
+        const bool s_Safehouse = fr::IsFreelancerScene(s_Type) && !fr::IsFreelancerMission(s_Type, s_Scene);
+        m_PausedCardScene = m_Paused.load() && s_Safehouse;
         return HookResult<bool>(HookAction::Continue());
     }
 
@@ -642,8 +651,7 @@ DEFINE_PLUGIN_DETOUR(FreelancerMod, void, ZEntitySceneContext_SetLoadingStage, Z
             m_Mod->OnSceneStarted(th);
         }
         else if (stage == ESceneLoadingStage::eLoading_ScenePlaying) {
-            // The updater's notice waits for a scene its card shows in (CheckUpdateNotice): the safehouse, or for a mod
-            // whose player may never visit it, the main menu or a mission it runs in.
+            // The updater's notice waits for a scene its card shows in (CheckUpdateNotice).
             const bool s_Safehouse = fr::IsFreelancerScene(m_Type) && !m_IsMission;
 
             if (fr::IsUpdateCardScene(fr::BuiltEdition(), s_Safehouse, fr::IsMainMenuScene(m_Scene), m_Mod->RunsHere()))
@@ -815,7 +823,7 @@ void FreelancerMod::OnDrawUI(bool p_HasFocus) {
     ApplyQueuedUpdateKeys();
     SaveGoBack();
 
-    // The update card, a paused mod's too (in the safehouse, after the other mod's cards).
+    // The update card, a paused mod's too (after the other mods' cards).
     CheckUpdateNotice();
     DrawUpdateNotice();
     const bool s_Paused = m_Paused.load();
@@ -915,5 +923,3 @@ void FreelancerMod::OnDrawUI(bool p_HasFocus) {
 
     m_Window.End();
 }
-
-DEFINE_ZHM_PLUGIN(FreelancerMod)

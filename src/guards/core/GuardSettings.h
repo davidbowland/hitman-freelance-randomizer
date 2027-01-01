@@ -31,13 +31,10 @@ std::span<const SettingInfo> PlaceRows();
 // SettingStartValue for PlaceRows.
 std::optional<std::string> PlaceStartValue(std::string_view p_Key);
 
-// check_for_updates' help: their update card shows at the main menu too, since their players may never visit the
-// safehouse.
+// check_for_updates' help: their update card shows at the main menu, not in the safehouse, which their players may
+// never visit (IsUpdateCardScene).
 extern const std::string_view kGuardUpdateHelp;
-// The next load's words: neither mod does anything in the safehouse.
-SettingTimingWords GuardLoadWords();
-// The Logs group's intro. p_ModName: the mod's file name (EditionInfo::modName). The mod may have a single switch, and
-// its log names no items.
+// The Logs group's intro. p_ModName: the mod's file name (EditionInfo::modName). Its log names no items.
 SettingIntroOverride GuardLogsIntro(std::string_view p_ModName);
 
 } // namespace fr

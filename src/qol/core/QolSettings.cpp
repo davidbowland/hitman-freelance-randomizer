@@ -104,8 +104,8 @@ constexpr std::array kRows = {
         "Tells and agendas need a 16:9 or 16:10 screen.",
         T::Bool, "true", 0, 0, 0, false, {}, {}, {}, {}},
     SettingInfo {"showdown_auto_select", &groups::MissionsObjectives, "Select the showdown automatically",
-        "When the showdown is the only mission left, it's selected for you, so you don't have to pick it on the "
-        "safehouse map. You can still cancel it there.",
+        "When the showdown is the only mission left, it's selected for you, so you don't have to pick it in the "
+        "safehouse. You can still cancel it there.",
         T::Bool, "true", 0, 0, 0, false, {}, {}, {}, {}},
     SettingInfo {"waive_death_penalty", &groups::MissionsObjectives, "Skip the penalty for deaths you didn't cause",
         "The game takes 50 merces when a bystander dies (1,000 for a suspect), even when you had nothing to do with "
@@ -219,7 +219,7 @@ ModSettings Make() {
         {&sections::Advanced, {&groups::Logs, &groups::Testing}},
     };
     mod.overrides = {
-        {.key = "check_for_updates", .help = kQolUpdateHelp},
+        {.key = "check_for_updates", .help = kSafehouseUpdateHelp},
         {.key = "log_ai_difficulty",
          .label = "Log: emetic poison spots",
          .help = "Logs where NPCs made sick by emetic poison go to throw up."},
@@ -242,10 +242,6 @@ ModSettings Make() {
 }
 
 } // namespace
-
-constinit const std::string_view kQolUpdateHelp =
-    "At each game start, the mod asks GitHub whether a newer version is out and, if so, tells you in the "
-    "safehouse and in this window. Nothing is downloaded unless you choose to update.";
 
 std::span<const SettingInfo> QolRows() {
     return kRows;

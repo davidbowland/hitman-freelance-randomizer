@@ -146,6 +146,33 @@
           ]
         }
       ]
+    },
+    {
+      "title": "Personalized Timers",
+      "tagline": "Timed objectives adjusted to your playstyle",
+      "banners": [
+        {
+          "name": "banner",
+          "size": [1920, 1080],
+          "style": "game",
+          "band": 230,
+          "title_size": 110,
+          "tagline_size": 46,
+          "line_gap": 26,
+          "clock": { "above": "TIMED - TIME TRIAL", "label": "Time Remaining", "time": "02:42", "below": "Your usual time: 03:00", "left": 880, "top": 262, "width": 980 },
+          "shots": [
+            { "file": "timer-countdown-2.jpg", "crop": [172, 240, 1163, 676], "brightness": 1.35 }
+          ]
+        },
+        {
+          "name": "banner-1300x372",
+          "size": [1300, 372],
+          "clock": { "above": "TIMED - TIME TRIAL", "label": "Time Remaining", "time": "02:42", "below": "Your usual time: 03:00", "left": 716, "top": 79, "width": 524 },
+          "shots": [
+            { "file": "timer-countdown-2.jpg", "crop": [172, 385, 1163, 669], "brightness": 1.35 }
+          ]
+        }
+      ]
     }
   ]
 }

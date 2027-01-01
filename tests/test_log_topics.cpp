@@ -34,6 +34,7 @@ std::vector<ModOrder> Mods() {
           "log_ai_difficulty", "log_safehouse"}},
         {fr::Edition::Backup, {"log_missions"}},
         {fr::Edition::Footsteps, {"log_missions", "log_ai_difficulty"}},
+        {fr::Edition::Timers, {"log_missions"}},
     };
 }
 

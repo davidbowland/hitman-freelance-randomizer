@@ -78,8 +78,8 @@ public:
     // p_Live: the mod reads the ini again at the next scene load (false while
     // the mod is disabled: everything waits for a restart).
     void Draw(bool p_Live); // render thread
-    // Render thread: the update switches alone (the General rows that apply at once), for a paused Freelancer
-    // Essentials' window. p_Live as Draw's.
+    // Render thread: the update switches alone (the General rows that apply at once), for a paused mod's
+    // window. p_Live as Draw's.
     void DrawUpdateRows(bool p_Live);
 
     // Render thread, while Draw runs (for the extension). The text of p_Info this frame (its default when the
@@ -88,19 +88,21 @@ public:
     bool FramePending(const fr::SettingInfo& p_Info) const;
     bool FrameLive() const { return m_FrameLive; }
 
-    // Render thread: the ini's text per key as last read or written, edits made this frame included.
+    // Any thread (the render thread, and the one that fetches a contract), under m_Mutex: the ini's text per key as
+    // last read or written, edits made this frame included.
     std::map<std::string, std::string> Values();
 
-    // p_Rows of p_Group as the menu draws them, in the order given: each indented under its switch when the
-    // switch is in p_Group, disabled while the switch is off or its lockedBy switch is on.
-    void DrawRows(const fr::SettingGroup& p_Group, const std::vector<const fr::SettingInfo*>& p_Rows);
-    // p_Indent: under its switch. p_Shown: the label to show, when not the mod's own (a row
+    // One group's rows as the menu draws them, in the order given: each indented under the switches above it in the
+    // group (fr::SettingDepth), disabled while one is off (fr::SettingOffSwitch) or its lockedBy switch is on.
+    void DrawRows(const std::vector<const fr::SettingInfo*>& p_Rows);
+    // p_Depth: the switches it is indented under. p_Shown: the label to show, when not the mod's own (a row
     // under a heading may leave out what the heading says). p_Locked: set by its lockedBy switch, which is on:
     // disabled, with its lockedNote under it.
     void DrawRow(const fr::SettingInfo& p_Info, const std::string& p_Value, bool p_Pending, bool p_ParentOn,
-                 bool p_Live, bool p_Indent, std::string_view p_Shown = {}, bool p_Locked = false);
-    // Writes one row. p_Extend: the extension's AfterCommit runs after it (false for a reset, which writes
-    // every default as is, and for the extension's own writes).
+                 bool p_Live, size_t p_Depth, std::string_view p_Shown = {}, bool p_Locked = false);
+    // Writes one row. p_Extend: the row it may not be 0 together with (notBothZero) is kept above 0, and the
+    // extension's AfterCommit runs after it (false for a reset, which writes every default as is, and for writes that
+    // follow from another row's).
     void Commit(const fr::SettingInfo& p_Info, const std::string& p_Text, bool p_Extend = true);
 
 private:
@@ -109,6 +111,13 @@ private:
     void DrawSection(const fr::SettingSection& p_Section);
     // p_Heading: under its own folded header (else always open, as Mod enabled is).
     void DrawGroup(const fr::SettingGroup& p_Group, bool p_Heading);
+    // Before p_Text is written to p_Info: writes the row it may not be 0 together with, when both would be.
+    void KeepPartnerAboveZero(const fr::SettingInfo& p_Info, const std::string& p_Text);
+    // The line under a row with one (fr::SettingNoteText), for the values as they are now, a slider being dragged
+    // included.
+    std::string NoteText(const fr::SettingInfo& p_Info);
+    // fr::SettingOffSwitch for this frame's values.
+    const fr::SettingInfo* OffSwitch(const fr::SettingInfo& p_Info) const;
     // The extension's note for a locked row, if it is locked.
     std::optional<std::string_view> RowLock(const fr::SettingInfo& p_Info) const;
     // Opens or closes every group.

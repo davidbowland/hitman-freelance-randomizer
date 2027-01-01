@@ -16,6 +16,7 @@
 #include "RandomizerLogTopics.h"
 #include "RandomizerRows.h"
 #include "SensorDials.h"
+#include "TimersSettings.h"
 
 #include <algorithm>
 #include <array>
@@ -213,6 +214,8 @@ constexpr std::array kStarts = {
     Start {"showdown_prestige_shuffle", FR_GET(c.showdownPrestigeShuffle)},
     Start {"showdown_prestige_exclude",
         +[](const RandomizerConfig& c) { return FormatClientReqIds(c.showdownPrestigeExclude); }},
+    Start {"timed_random", FR_GET(c.timedRandom.on)},
+    Start {"timed_random_seconds", FR_GET(c.timedRandom.amount)},
     Start {"payouts", FR_GET(c.payouts)},
     Start {"payout_same_base", FR_GET(c.payoutScale.sameBase)},
     Start {"payout_sigma", FR_GET(c.payoutScale.sigma)},
@@ -546,6 +549,20 @@ std::vector<SectionRows> Tab() {
                   // After the shuffle switches on purpose, though checkboxes go A-Z.
                   "arrange_meeting_fix",
               }},
+             {&groups::TimedObjectives,
+              {
+                  "timed_objectives",
+                  "timed_trial_base",
+                  "timed_trial_per_target",
+                  "timed_get_disguises",
+                  "timed_hide_and_seek",
+                  "timed_silent_takedown",
+                  "timed_pacify_suspects",
+                  "timed_pace",
+                  "timed_pace_percent",
+                  "timed_random",
+                  "timed_random_seconds",
+              }},
              {&groups::Showdowns,
               {
                   "suspect_look_marks",
@@ -608,7 +625,7 @@ std::vector<SectionRows> Tab() {
 // The Randomizer's words for rows other owners define: its features add to what they do or log.
 std::vector<SettingOverride> Words() {
     return {
-        {.key = "check_for_updates", .help = kQolUpdateHelp},
+        {.key = "check_for_updates", .help = kSafehouseUpdateHelp},
         {.key = "log_ai_difficulty",
          .label = "Log: AI difficulty rolls",
          .help = "Logs the AI difficulty values, guard senses and footstep ranges the mod rolls for each mission, and "
@@ -686,7 +703,7 @@ void ShowUnder(std::vector<SettingOverride>& p_Overrides, std::string_view p_Key
 ModSettings Make() {
     ModSettings mod;
     const std::vector<const SettingInfo*> owned =
-        SettingRows({CoreRows(), AiLogRows(), QolRows(), FootstepsRows(), BackupRows(), RandomizerRows()});
+        SettingRows({CoreRows(), AiLogRows(), QolRows(), TimedRows(), FootstepsRows(), BackupRows(), RandomizerRows()});
     mod.overrides = Words();
 
     for (const SectionRows& section : Tab()) {
@@ -722,7 +739,7 @@ ModSettings Make() {
 
     mod.foldsLoneGroups = true;
     mod.intros = {QolLogsIntro(EditionOf(Edition::Randomizer).modName,
-                               "items, loadouts, objectives and syndicate seeds and file paths on your PC")};
+                               "items, loadouts, objectives, win times, syndicate seeds and file paths on your PC")};
     mod.choiceNames = ChoiceNames(mod);
 
     for (const std::vector<SettingChoiceName>& names : {CoreChoiceNames(), QolChoiceNames()})
@@ -734,6 +751,14 @@ ModSettings Make() {
          "next syndicate", "the common objectives, which change with the next syndicate you choose"},
     };
     mod.lists = Checklists();
+    // Built, then moved in, as Essentials' is.
+    mod.notes = std::vector<SettingNote> {
+        {"timed_trial_per_target",
+         +[](const SettingLookup& value) {
+             const TimedRandom random = ReadTimedRandom(value);
+             return SetTimesText(ReadTimedSettings(value), random.on ? random.amount : 0);
+         }},
+    };
     // log_safe_spots is read with its feature, not here.
     mod.topicsToLoad = {
         &topics::Missions,      &topics::Loadout,     &topics::SupplierCrates, &topics::CommonObjectives,
@@ -746,12 +771,22 @@ ModSettings Make() {
         &topics::AiDifficulty, &topics::CommonObjectives, &topics::PrestigeCards,  &topics::Money,
         &topics::Safehouse,
     };
-    mod.startValues = {CoreStartValue, QolStartValue, FootstepsStartValue, BackupStartValue, StartValue};
+    mod.startValues = {CoreStartValue,      QolStartValue,    TimedStartValue,
+                       FootstepsStartValue, BackupStartValue, StartValue};
     IndexSettings(mod);
     return mod;
 }
 
 } // namespace
+
+TimedRandom ReadTimedRandom(const SettingLookup& p_Value) {
+    return {ReadSettingBool(RandomizerRows(), "timed_random", p_Value),
+            ReadSettingInt(RandomizerRows(), "timed_random_seconds", p_Value)};
+}
+
+TimedRandom ReadTimedRandom(const std::map<std::string, std::string>& p_Texts) {
+    return ReadTimedRandom(LookupIn(p_Texts));
+}
 
 const ModSettings& RandomizerSettings() {
     static const ModSettings s_Mod = Make();

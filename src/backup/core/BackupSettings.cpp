@@ -69,7 +69,7 @@ ModSettings Make() {
     mod.rows = ArrangeSettings(mod, SettingRows({CoreRows(), PlaceRows(), BackupRows()}));
     mod.intros = {GuardLogsIntro(EditionOf(Edition::Backup).modName)};
     mod.choiceNames = CoreChoiceNames();
-    mod.timings = std::vector {GuardLoadWords()};
+    mod.timings = std::vector {SmallLoadWords()};
     mod.topicsToLoad = std::vector {&topics::Missions};
     mod.topicsToShow = mod.topicsToLoad;
     mod.startValues = {CoreStartValue, PlaceStartValue, BackupStartValue};

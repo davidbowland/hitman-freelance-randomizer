@@ -4,6 +4,7 @@
 #include "TextNoCase.h"
 
 #include <algorithm>
+#include <cmath>
 #include <utility>
 
 namespace fr {
@@ -56,7 +57,30 @@ size_t TimingIndex(SettingApplies p_Applies) {
     return static_cast<size_t>(p_Applies);
 }
 
+const SettingInfo* RowIn(std::span<const SettingInfo> p_Rows, std::string_view p_Key) {
+    const auto s_It =
+        std::find_if(p_Rows.begin(), p_Rows.end(), [p_Key](const SettingInfo& p_Info) { return p_Info.key == p_Key; });
+    return s_It != p_Rows.end() ? &*s_It : nullptr;
+}
+
 } // namespace
+
+SettingLookup LookupIn(const std::map<std::string, std::string>& p_Values) {
+    return [&p_Values](std::string_view p_Key) {
+        const auto s_It = p_Values.find(std::string(p_Key));
+        return s_It != p_Values.end() ? s_It->second : std::string();
+    };
+}
+
+int32_t ReadSettingInt(std::span<const SettingInfo> p_Rows, std::string_view p_Key, const SettingLookup& p_Value) {
+    const SettingInfo* s_Info = RowIn(p_Rows, p_Key);
+    return s_Info ? static_cast<int32_t>(std::round(LoadSettingNumber(*s_Info, p_Value(p_Key)).value)) : 0;
+}
+
+bool ReadSettingBool(std::span<const SettingInfo> p_Rows, std::string_view p_Key, const SettingLookup& p_Value) {
+    const SettingInfo* s_Info = RowIn(p_Rows, p_Key);
+    return s_Info && SettingBoolOr(*s_Info, p_Value(p_Key));
+}
 
 std::vector<const SettingInfo*> SettingRows(std::initializer_list<std::span<const SettingInfo>> p_Owners) {
     std::vector<const SettingInfo*> s_Rows;
@@ -181,6 +205,11 @@ void IndexSettings(ModSettings& p_Mod) {
             s_Index.lists.emplace(s_Info, s_Rules);
     }
 
+    for (const SettingNote& s_Note : p_Mod.notes) {
+        if (const SettingInfo* s_Info = FindSetting(p_Mod, s_Note.key))
+            s_Index.notes.emplace(s_Info, s_Note);
+    }
+
     const auto s_SetTiming = [&s_Index](const SettingTimingWords& p_Words) {
         s_Index.timings[TimingIndex(p_Words.applies)] = p_Words;
     };
@@ -217,6 +246,29 @@ const SettingGroup& DisplayGroup(const ModSettings& p_Mod, const SettingInfo& p_
 
 std::string_view SettingParent(const ModSettings& p_Mod, const SettingInfo& p_Info) {
     return ShownOf(p_Mod, p_Info).parent;
+}
+
+const SettingInfo* SettingOffSwitch(const ModSettings& p_Mod, const SettingInfo& p_Info, const SettingLookup& p_Value) {
+    const SettingInfo* s_Off = nullptr;
+
+    for (const SettingInfo* s_Switch = FindSetting(p_Mod, SettingParent(p_Mod, p_Info)); s_Switch;
+         s_Switch = FindSetting(p_Mod, SettingParent(p_Mod, *s_Switch))) {
+        if (!SettingChecked(*s_Switch, p_Value(s_Switch->key)))
+            s_Off = s_Switch;
+    }
+
+    return s_Off;
+}
+
+size_t SettingDepth(const ModSettings& p_Mod, const SettingInfo& p_Info) {
+    size_t s_Depth = 0;
+
+    for (const SettingInfo* s_Switch = FindSetting(p_Mod, SettingParent(p_Mod, p_Info));
+         s_Switch && &DisplayGroup(p_Mod, *s_Switch) == &DisplayGroup(p_Mod, p_Info);
+         s_Switch = FindSetting(p_Mod, SettingParent(p_Mod, *s_Switch)))
+        ++s_Depth;
+
+    return s_Depth;
 }
 
 std::string_view SettingLabel(const ModSettings& p_Mod, const SettingInfo& p_Info) {
@@ -331,6 +383,26 @@ std::string_view SettingListLockedTip(const ModSettings& p_Mod, const SettingInf
 std::string_view SettingListLockedFooter(const ModSettings& p_Mod, const SettingInfo& p_Info) {
     const SettingListRules* s_Rules = RulesOf(p_Mod, p_Info);
     return s_Rules ? s_Rules->lockedFooter : std::string_view {};
+}
+
+bool SettingHasNote(const ModSettings& p_Mod, const SettingInfo& p_Info) {
+    return p_Mod.index.notes.contains(&p_Info);
+}
+
+std::string SettingNoteText(const ModSettings& p_Mod, const SettingInfo& p_Info,
+                            const std::map<std::string, std::string>& p_Values) {
+    const auto s_Note = p_Mod.index.notes.find(&p_Info);
+
+    if (s_Note == p_Mod.index.notes.end())
+        return {};
+
+    return s_Note->second.text([&](std::string_view p_Key) {
+        if (const auto s_It = p_Values.find(std::string(p_Key)); s_It != p_Values.end())
+            return s_It->second;
+
+        const SettingInfo* s_Info = FindSetting(p_Mod, p_Key);
+        return s_Info ? std::string(s_Info->def) : std::string();
+    });
 }
 
 std::optional<std::string> SettingStartValueOf(const ModSettings& p_Mod, std::string_view p_Key) {

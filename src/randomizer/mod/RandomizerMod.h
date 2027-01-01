@@ -5,8 +5,7 @@
 // (OnGenerate, the blueprint factory, StartItemStreamIn, CreateItem, the partition info and ActivateEntity), added
 // with this as their context. It reaches the plugin core's members through FreelancerMod's accessors, and is the
 // supplier sites' extension (m_SupplierWalk) and the Settings tab's (m_VariantMenu). It also copies settings from the
-// other mods (Freelancer Essentials' changes at each game start, Backup Investigations' and Loud Footsteps' once) and
-// shows the notice.
+// other mods (what changed since the last copy, at each game start: Migration.h) and shows the notice.
 
 #include "BackupNoticeShow.h"
 #include "BlendStart.h"
@@ -49,6 +48,7 @@
 #include "SupplierWalk.h"
 #include "TargetPoolSwap.h"
 #include "TargetWatch.h"
+#include "TimedObjectives.h"
 #include "VariantPackage.h"
 #include "VariantSettingsMenu.h"
 #include "Variants.h"
@@ -228,8 +228,8 @@ private:
     // notice (fr::MigrationNoticeKey), notice_seen and, for a small mod's, notice_mods and notice_off. Read and written
     // only while the Randomizer is on this session.
     static constexpr std::string_view kMigration = "migration";
-    // As long as the update card, as the fixed delay a paused Essentials falls back on assumes
-    // (fr::UpdateCardDelaySeconds).
+    // As long as the update card, as the fixed delay a paused mod falls back on assumes
+    // (fr::PlanUpdateCardDelay).
     static constexpr double kMigrationCardSeconds = fr::kNoticeCardSeconds;
 
     // What the session's one job on m_MigrationThread does, as the game thread found the other mods.
@@ -242,7 +242,7 @@ private:
 
         bool essentialsLoaded = false;
         std::filesystem::path essentialsDll; // empty while loaded: its settings aren't copied this start
-        std::vector<Peer> smallMods;         // both small mods, loaded or not
+        std::vector<Peer> smallMods;         // every small mod, loaded or not
         bool starting = false;               // m_GameStart.Starting(): only then are the small mods checked
     };
     // The job's results so far, and the notice they last posted.
@@ -273,8 +273,9 @@ private:
     void ForgetEssentials(StartRun& p_Run);
     // On m_MigrationThread: settings live in one place at a time. While the small mod is off (not loaded, or its Mod
     // enabled off), copies its feature settings that changed since the last copy (the copied keys, then the notice,
-    // then the snapshot); while it runs, nothing (an earlier release's flag still seeds the snapshot). Its settings
-    // file gone: its [migration] lines are removed (fr::SmallCopyLines). Unreadable: the next start tries again.
+    // then the snapshot); while it runs, nothing (an earlier release's flag still seeds the snapshot). Personalized
+    // Timers' are copied on or off: it is paused while the Randomizer is on. Its settings file gone: its
+    // [migration] lines are removed (fr::SmallCopyLines). Unreadable: the next start tries again.
     void CopySmallMod(const StartWork::Peer& p_Peer, StartRun& p_Run, const std::stop_token& p_Stop);
     // On m_MigrationThread: writes a copy's values, as the Settings tab's changes would be. False: stopped (the mod is
     // unloading) before the last one.
@@ -325,6 +326,8 @@ private:
     // Its last part: a campaign offered in an earlier session whose pick is still awaited.
     void ResumeClientReqsPick();
     void PersistSeed(int32_t p_Seed);
+    // Whenever the generated or the persisted seed changes.
+    void UpdateNextMissionSeed();
     fr::PrestigeMemory ReadPrestigeMemory();
     void SavePrestigeMemory(const fr::PrestigeMemory& p_Memory);
     void LoadPayoutConfig();
@@ -342,6 +345,7 @@ private:
     void LoadRandomLoadoutConfig();
     void LoadGearSlotsConfig();
     void LoadPrestigeShuffleConfig();
+    void LoadTimedRandomConfig();
     void LoadSensesConfig(); // footsteps and sensor dials
     // The campaign seed of this scene: the mission's resolved seed, else
     // generated > persisted (the safehouse's newest, maybe unpicked,
@@ -458,8 +462,10 @@ private:
     QolFeatures m_Qol;
     ItemOwnership& m_Ownership; // m_Qol's
 
-    fr::RandomizerConfig m_RandomizerConfig;  // the Randomizer's own settings
-    std::optional<int32_t> m_GeneratedSeed;   // OnGenerate's seed, until the campaign's own seed is adopted
+    fr::RandomizerConfig m_RandomizerConfig; // the Randomizer's own settings
+    std::optional<int32_t> m_GeneratedSeed;  // OnGenerate's seed, until the campaign's own seed is adopted
+    // Generated > persisted, 0 when unknown: for the timed objectives, whose contract may be fetched on another thread.
+    std::atomic<int32_t> m_NextMissionSeed {0};
     std::optional<fr::SeedAlias> m_SeedAlias; // the generated seed -> the adopted campaign seed (this session)
     fr::RarityCampaign m_Rarity;              // the picked campaign: the rarities' seed and its missions' live seed
     fr::PayoutCampaign m_PayoutCampaign;      // the last paired campaign: the payouts' seed and its missions' live seed
@@ -534,6 +540,8 @@ private:
     // The mission's picked targets and their going down (always logged; reads the target pool's book, names kill items
     // through m_Ownership).
     TargetWatch m_TargetWatch {m_TargetPool, [this](const fr::Guid& p_Id) { return m_Ownership.NpcItemName(p_Id); }};
+    // The timed prestige objectives' limits, and the won missions' times (timed_*).
+    TimedObjectives m_Timed {m_Core, [this] { return m_Ownership.LiveOptinObjective(); }};
     EffectiveValues m_Effective;          // the effective-value check, probe C (probe_effective_values)
     SupplierWalk m_SupplierWalk {m_Repo}; // the supplier's options and selectors, for the steering
     StockSteer m_StockSteer;              // supplier steering and force pick (supplier_steer, supplier_force_pick)
@@ -593,7 +601,8 @@ private:
 namespace fr {
 
 // Defined in src/editions/Randomizer.cpp: what the Randomizer's FrRandomizerActive export answers (whether it runs
-// its features this session; true until its Init has read enabled). Freelancer Essentials asks it (FindPeer).
+// its features this session; true until its Init has read enabled, false once unloaded). The other mods ask it
+// (FindPeer).
 void SetRandomizerActive(bool p_Active);
 // Defined in src/editions/Randomizer.cpp: what the FrRandomizerCardsDone export answers. RandomizerMod::DrawNotices
 // sets it each frame.

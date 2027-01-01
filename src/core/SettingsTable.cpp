@@ -52,6 +52,12 @@ std::set<std::string> ListEntries(std::string_view text) {
     return out;
 }
 
+// Whether the config load reads a number row's ini text as 0.
+bool LoadsAsZero(const SettingInfo& info, std::string_view text) {
+    const double value = LoadSettingNumber(info, text).value;
+    return (info.type == SettingType::Int ? std::round(value) : value) == 0.0;
+}
+
 } // namespace
 
 bool SettingIsCheckbox(const SettingInfo& info) {
@@ -175,6 +181,13 @@ std::string FormatSettingNumber(double value) {
     return error == std::errc() ? std::string(buffer, end) : std::to_string(value);
 }
 
+std::string FormatClock(int seconds) {
+    // Wider than int, so the lowest int has a positive counterpart.
+    const int64_t total = std::abs(static_cast<int64_t>(seconds));
+    const std::string rest = std::to_string(total % 60);
+    return (seconds < 0 ? "-" : "") + std::to_string(total / 60) + (rest.size() < 2 ? ":0" : ":") + rest;
+}
+
 double PercentToFraction(double percent) {
     return percent / 100.0;
 }
@@ -250,6 +263,28 @@ bool SettingBoolOr(const SettingInfo& info, std::string_view text) {
         return *value;
 
     return ParseSettingBool(info.def).value_or(false);
+}
+
+std::string SettingNumberLabel(const SettingInfo& info, std::string_view text) {
+    if (info.clock) {
+        if (const auto seconds = ParseSettingInt(text))
+            return FormatClock(*seconds);
+    }
+
+    std::string out(text);
+
+    if (!info.unit.empty())
+        out.append(" ").append(info.unit);
+
+    return out;
+}
+
+std::optional<std::string> NotBothZeroPartnerText(const SettingInfo& info, std::string_view text,
+                                                  const SettingInfo& partner, std::string_view partnerText) {
+    if (!LoadsAsZero(info, text) || !LoadsAsZero(partner, partnerText))
+        return std::nullopt;
+
+    return NormalizeSettingNumber(partner, partner.step);
 }
 
 bool SameSettingValue(const SettingInfo& info, std::string_view a, std::string_view b) {

@@ -24,6 +24,7 @@
 #include "LoadFaultWatch.h"
 #include "LogTopics.h"
 #include "RandomizerLogTopics.h"
+#include "RandomizerSettings.h" // fr::ReadTimedRandom
 #include "ModLog.h"
 #include "NoticeCardDraw.h"
 #include "ParamNames.h"
@@ -35,6 +36,7 @@
 #include "SharedFile.h"
 #include "TextFit.h"
 #include "TextNoCase.h"
+#include "TimedConfigLoad.h"
 #include "Update.h"
 #include "WrappedText.h"
 
@@ -606,6 +608,7 @@ void RandomizerMod::ListStages() {
         &m_Qol.m_SuspectMarks,
         // After the target pool: reads the pool it left.
         &m_TargetWatch,
+        &m_Timed,
         &m_ClientReqs,
         // A watched load (a full map variant's): the mod's part of this stage is over; what follows until the next
         // stage is the game's.
@@ -653,6 +656,7 @@ void RandomizerMod::ListClears() {
         &m_RolesProbe,
         &m_Qol.m_SuspectMarks,
         &m_TargetWatch,
+        &m_Timed,
         &m_Effective, // its readers go with the scene
         m_Steps.OnSceneClear([this](const SceneClear& p_Clear) { ClearDifficulty(p_Clear); }),
     };
@@ -793,6 +797,7 @@ void RandomizerMod::ListEvents() {
         &m_RolesProbe,
         // Always (log only): Kill and Pacify events for the target down lines.
         &m_TargetWatch,
+        &m_Timed,
     };
 }
 
@@ -833,9 +838,14 @@ void RandomizerMod::Unload() {
     StopMigration();
     RemoveDetours();
     load_fault::Uninstall();
+    // The DLL can stay loaded after this (TimedObjectives::RemoveDetour), and its export would keep Freelancer
+    // Essentials and Personalized Timers paused.
+    fr::SetRandomizerActive(false);
 }
 
 void RandomizerMod::RemoveDetours() {
+    m_Timed.RemoveDetour();
+
     if (m_Detoured) {
         Hooks::ZEvergreenCampaignManager_OnGenerate->RemoveDetoursWithContext(this);
         Hooks::ZTemplateEntityBlueprintFactory_ZTemplateEntityBlueprintFactory->RemoveDetoursWithContext(this);
@@ -856,8 +866,8 @@ void RandomizerMod::RemoveDetours() {
 }
 
 void RandomizerMod::OnModOff() {
-    // Off for this session (enabled takes effect at a restart): a loaded Freelancer Essentials runs. [migration] is
-    // neither read nor written, and no copy notice shows.
+    // Off for this session (enabled takes effect at a restart): a loaded Freelancer Essentials or Personalized Timers
+    // runs. [migration] is neither read nor written, and no copy notice shows.
     fr::SetRandomizerActive(false);
 
     // Full map variants off still removes the mod's packages: the way to uninstall them, with or without the rest of
@@ -875,7 +885,7 @@ void RandomizerMod::BeforeConfig() {
 }
 
 void RandomizerMod::OnStart() {
-    // On for this session: a loaded Freelancer Essentials pauses.
+    // On for this session: a loaded Freelancer Essentials or Personalized Timers pauses.
     fr::SetRandomizerActive(true);
     m_SessionOn.store(true);
     LoadMigrationNotice();
@@ -909,6 +919,14 @@ void RandomizerMod::OnStart() {
         this, &RandomizerMod::ZActorInventoryHandler_StartItemStreamIn);
     Hooks::ZCharacterSubcontrollerInventory_CreateItem->AddDetour(
         this, &RandomizerMod::ZCharacterSubcontrollerInventory_CreateItem);
+
+    m_Timed.SetChangeSource([this](const std::map<std::string, std::string>& p_Texts) {
+        const fr::TimedRandom s_Random = fr::ReadTimedRandom(p_Texts);
+        const int32_t s_Seed = m_NextMissionSeed.load();
+        return fr::TimedChange {s_Random.on ? s_Random.amount : 0, s_Seed != 0 ? std::optional(s_Seed) : std::nullopt,
+                                &fr::RollTimedOffset};
+    });
+    m_Timed.AddDetour();
 }
 
 void RandomizerMod::Wire() {
@@ -1362,6 +1380,9 @@ void RandomizerMod::DrawStatusTab(const ModOverlaySnapshot& p_Core) {
         WrappedTextAvail(p_Core.isMission ? "Freelancer mission: yes" : "Freelancer mission: no");
         m_Variants.DrawOverlay();
 
+        if (const std::string s_Limit = m_Timed.StatusText(); !s_Limit.empty())
+            WrappedTextAvail(s_Limit);
+
         if (s_Snapshot.seed)
             WrappedTextAvail(fmt::format("Syndicate seed: {}", s_Snapshot.seed->seed));
 
@@ -1472,7 +1493,7 @@ void RandomizerMod::DrawNotices() {
     PickMigrationCard();
     const bool s_Visible = m_MigrationCard.Visible(ImGui::GetTime());
 
-    // For a paused Freelancer Essentials, whose update card waits until these are over (FrRandomizerCardsDone).
+    // For the paused mods, whose update cards wait until these are over (FrRandomizerCardsDone).
     fr::SessionCards s_Cards;
     s_Cards.shown = m_SessionOn.load();
     s_Cards.editionCardPicked = m_MigrationCardPicked;
@@ -1647,7 +1668,7 @@ void RandomizerMod::CheckOtherMods() {
         // Essentials can run, and the Status tab says how to switch.
         if (s_Peer.loaded) {
             m_EssentialsCanRun.store(true);
-            m_Core.SuppressUpdateCard(); // Essentials may draw one
+            m_Core.SuppressUpdateCard(); // Essentials may draw one (Timers' waits a turn instead)
             Log("migration: Freelancer Essentials is loaded ({}) and can run; Freelancer Randomizer is off this "
                 "session, so it copies nothing",
                 s_Path);
@@ -1683,7 +1704,7 @@ void RandomizerMod::CheckOtherMods() {
         s_Work.essentialsDll = s_Peer.path;
     }
 
-    for (const fr::Edition s_Edition : {fr::Edition::Backup, fr::Edition::Footsteps}) {
+    for (const fr::Edition s_Edition : {fr::Edition::Backup, fr::Edition::Footsteps, fr::Edition::Timers}) {
         const PeerModule s_Small = FindPeer(s_Edition);
         StartWork::Peer s_Peer {s_Edition, s_Small.loaded, {}};
 
@@ -1928,9 +1949,13 @@ void RandomizerMod::CopySmallMod(const StartWork::Peer& p_Peer, StartRun& p_Run,
             s_Snapshot[std::string(s_Info->key)] = std::string(m_Core.GetSetting(kMigration, s_Key, "").ToStringView());
     }
 
-    const bool s_CopiedBefore = m_Core.GetSettingBool(kMigration, s_Flag, false);
+    // No flag key: no release ever set one for this mod.
+    const bool s_CopiedBefore = !s_Flag.empty() && m_Core.GetSettingBool(kMigration, s_Flag, false);
+    const fr::SettingLookup s_Randomizer = [this](std::string_view p_Key) {
+        return std::string(m_Core.GetSetting(kSettings, p_Key, "").ToStringView());
+    };
     const fr::SmallCopyPlan s_Plan =
-        fr::PlanSmallCopy(p_Peer.edition, s_Read.bytes, s_Snapshot, s_CopiedBefore, p_Peer.loaded);
+        fr::PlanSmallCopy(p_Peer.edition, s_Read.bytes, s_Snapshot, s_CopiedBefore, p_Peer.loaded, s_Randomizer);
 
     if (!s_Plan.invalid.empty())
         Log("migration: {}: not copied, values this version can't read (it keeps its own): {}", s_Name,
@@ -2006,6 +2031,7 @@ void RandomizerMod::KeepFootstepsOff() {
 void RandomizerMod::LoadConfig() {
     // First: some of the config lines below print these values.
     m_Qol.LoadConfig();
+    LoadTimedConfig(m_Core);
 
     m_RandomizerConfig.dials = m_Core.LoadBool("dials", true);
     m_RandomizerConfig.guardWeapons = m_Core.LoadBool("guard_weapons", true);
@@ -2196,6 +2222,7 @@ void RandomizerMod::LoadConfig() {
     LoadGearSlotsConfig();
     LoadInvestigationConfig(m_Core, m_RandomizerConfig.investigations);
     LoadPrestigeShuffleConfig();
+    LoadTimedRandomConfig();
     LoadPayoutConfig();
     LoadSensesConfig();
     // After LoadSensesConfig, which reads the footsteps switch.
@@ -2544,6 +2571,15 @@ void RandomizerMod::LoadPrestigeShuffleConfig() {
         s_Names(m_RandomizerConfig.prestigeExclude), m_RandomizerConfig.showdownPrestigeShuffle,
         s_LastMission ? fr::FormatPrestigeLastMission(*s_LastMission) : std::string("none"),
         s_Names(m_RandomizerConfig.showdownPrestigeExclude), m_Qol.m_Config.arrangeMeetingFix);
+}
+
+// timed_random (each mission's change to the timed objectives' limits) and its amount.
+void RandomizerMod::LoadTimedRandomConfig() {
+    const fr::TimedRandom s_Defaults;
+    m_RandomizerConfig.timedRandom.on = m_Core.LoadBool("timed_random", s_Defaults.on);
+    m_RandomizerConfig.timedRandom.amount = m_Core.LoadInt("timed_random_seconds", s_Defaults.amount);
+    Log("config: timed_random {}, timed_random_seconds {}", m_RandomizerConfig.timedRandom.on,
+        fr::FormatClock(m_RandomizerConfig.timedRandom.amount));
 }
 
 // door_locks (the door lock shuffle) and its settings.
@@ -2999,6 +3035,7 @@ void RandomizerMod::AdoptCampaignSeed(int32_t p_Seed, std::optional<int32_t> p_G
         LogTo(fr::topics::Missions, "generated seed {} replaced by campaign seed {} for the rest of this session",
               *m_GeneratedSeed, p_Seed);
         m_GeneratedSeed.reset();
+        UpdateNextMissionSeed();
     }
 
     if (!fr::IsKnownSeed(p_Generated) || *p_Generated == p_Seed)
@@ -3047,6 +3084,7 @@ void RandomizerMod::OnRarityMission(int32_t p_Seed, bool p_Live, const char* p_W
 // client_reqs_pending) is watched again in this session while it is still the
 // persisted campaign.
 void RandomizerMod::ResumeClientReqs() {
+    UpdateNextMissionSeed();
     LoadRaritySeed();
     LoadPayoutCampaign();
     LoadHeldCampaign();
@@ -3133,6 +3171,14 @@ void RandomizerMod::PersistSeed(int32_t p_Seed) {
     }
 
     m_Core.SetSettingInt(kCampaign, "seed", p_Seed);
+    UpdateNextMissionSeed();
+}
+
+// As a mission's LoadScene resolves it before the live seed can be read. Never the scene's own seed (m_SceneSeed): the
+// fetch may be another campaign's. This seed can be another campaign's too, briefly: a safehouse visit generates
+// campaign B while the started campaign A is held and the live seed can't be read.
+void RandomizerMod::UpdateNextMissionSeed() {
+    m_NextMissionSeed.store(fr::ResolveSeed(std::nullopt, m_GeneratedSeed, ReadPersistedSeed()).seed);
 }
 
 // What the mod saw of the payout table's prestige entries, written by it in

@@ -2,7 +2,7 @@
 # Packs each mod's DLL for players: build/<mod>.dll into build/<mod>-<version>.zip, a Retail/mods folder
 # to copy into the game's folder plus the mod's install steps (packaging/INSTALL*.txt). Also writes each
 # mod's update manifest, which its updater reads from its channel's release: build/manifest.json for
-# Freelancer Randomizer, build/{essentials,backup,footsteps}-manifest.json for the others. A manifest
+# Freelancer Randomizer, build/{essentials,backup,footsteps,timers}-manifest.json for the others. A manifest
 # holds the version, the oldest ZHMModSDK the mod runs on (the DevPkg it was built against), and the
 # DLL's size and SHA-256. The version is the one CMakeLists.txt sets (scripts/version.sh).
 # scripts/lib/mods.sh lists the mods. At the end it prints the quality-of-life features from README.md

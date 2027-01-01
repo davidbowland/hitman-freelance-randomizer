@@ -49,10 +49,7 @@ std::vector<SettingChoiceName> QolChoiceNames();
 // SettingStartValue for QolRows.
 std::optional<std::string> QolStartValue(std::string_view p_Key);
 
-// Words for the two mods that run these features, which both show in the safehouse.
-// check_for_updates' help: where the update notice shows.
-extern const std::string_view kQolUpdateHelp;
-// The next load's words: a safehouse visit is one.
+// Words for the two mods that run these features. The next load's words: a safehouse visit is one.
 SettingTimingWords QolLoadWords();
 // The Logs group's intro. p_ModName: the mod's file name (EditionInfo::modName); p_Holds: what else its log may hold of
 // the player's ("items and file paths on your PC").

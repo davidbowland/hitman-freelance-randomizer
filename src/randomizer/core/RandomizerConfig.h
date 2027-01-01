@@ -9,6 +9,7 @@
 #include "Investigations.h"
 #include "LootAmounts.h"
 #include "PayoutScale.h"
+#include "TimedRoll.h"
 #include "Variants.h"
 #include "WeaponRarity.h"
 
@@ -168,11 +169,15 @@ struct RandomizerConfig {
     // seed (PrestigeCards.h). On by default; vanilla whenever anything is unexpected.
     bool prestigeShuffle = true;
     // Prestige objectives the shuffle never draws (prestige_exclude, fr::kDefaultPrestigeExclude).
-    std::set<int32_t> prestigeExclude {115, 117, 118, 119, 120};
+    std::set<int32_t> prestigeExclude {115};
     // Before a showdown, the prestige cards are showdown objectives (showdown_prestige_shuffle).
     bool showdownPrestigeShuffle = true;
     // Showdown objectives the shuffle never draws (showdown_prestige_exclude, fr::kDefaultShowdownPrestigeExclude).
-    std::set<int32_t> showdownPrestigeExclude {126};
+    std::set<int32_t> showdownPrestigeExclude;
+    // Random time limits (TimedRoll.h): each mission's change to the timed objectives' limits. Only for the config log
+    // and the rows' defaults: each fetch reads the menu's values (ReadTimedRandom). ini timed_random,
+    // timed_random_seconds.
+    TimedRandom timedRandom;
     // Footstep hearing (Footsteps.h), whatever dials says: turns the
     // footstep entries on (Toggle) at a configured range per gait, rolled
     // like a dial (never those in off). ini footsteps, footsteps_<gait>, footsteps_<gait>_range.

@@ -71,8 +71,8 @@ std::string ValueLabel(const fr::SettingInfo& p_Info, std::string_view p_Text) {
     if (p_Info.type == fr::SettingType::Bool)
         return fr::SettingBoolOr(p_Info, p_Text) ? "on" : "off";
 
-    if (!p_Info.unit.empty() && (p_Info.type == fr::SettingType::Number || p_Info.type == fr::SettingType::Int))
-        return fmt::format("{} {}", p_Text, p_Info.unit);
+    if (p_Info.type == fr::SettingType::Number || p_Info.type == fr::SettingType::Int)
+        return fr::SettingNumberLabel(p_Info, p_Text);
 
     return std::string(p_Text);
 }
@@ -115,11 +115,11 @@ std::string ValueIn(const std::map<std::string, std::string>& p_Values, const fr
     return s_It != p_Values.end() ? s_It->second : std::string(p_Info.def);
 }
 
-// Why a row is disabled while its switch is off; empty for no switch.
-std::string OnlyWithNote(const fr::SettingInfo& p_Info) {
-    const std::string_view s_Key = fr::SettingParent(fr::BuiltSettings(), p_Info);
-    const fr::SettingInfo* s_Parent = s_Key.empty() ? nullptr : fr::FindSetting(s_Key);
-    return s_Parent ? fmt::format("Only with \"{}\" on.", fr::SettingLabel(fr::BuiltSettings(), *s_Parent))
+// Why a row is disabled while p_Off (fr::SettingOffSwitch) is off, or, with none off, what it needs: its own switch.
+// Empty for a row without one.
+std::string OnlyWithNote(const fr::SettingInfo& p_Info, const fr::SettingInfo* p_Off) {
+    const fr::SettingInfo* s_Switch = p_Off ? p_Off : fr::FindSetting(fr::SettingParent(fr::BuiltSettings(), p_Info));
+    return s_Switch ? fmt::format("Only with \"{}\" on.", fr::SettingLabel(fr::BuiltSettings(), *s_Switch))
                     : std::string();
 }
 
@@ -207,6 +207,10 @@ void SettingsMenu::SyndicateChosen() {
 }
 
 void SettingsMenu::Commit(const fr::SettingInfo& p_Info, const std::string& p_Text, bool p_Extend) {
+    // First, so the ini never holds 0 for both.
+    if (p_Extend)
+        KeepPartnerAboveZero(p_Info, p_Text);
+
     if (m_Writer)
         m_Writer(p_Info, p_Text);
 
@@ -214,6 +218,17 @@ void SettingsMenu::Commit(const fr::SettingInfo& p_Info, const std::string& p_Te
 
     if (p_Extend && m_Extension)
         m_Extension->AfterCommit(*this, p_Info, p_Text);
+}
+
+void SettingsMenu::KeepPartnerAboveZero(const fr::SettingInfo& p_Info, const std::string& p_Text) {
+    const fr::SettingInfo* s_Partner = p_Info.notBothZero.empty() ? nullptr : fr::FindSetting(p_Info.notBothZero);
+
+    if (!s_Partner)
+        return;
+
+    // Not the frame's copy, which misses an edit made earlier in this frame.
+    if (const auto s_Text = fr::NotBothZeroPartnerText(p_Info, p_Text, *s_Partner, ValueIn(Values(), *s_Partner)))
+        Commit(*s_Partner, *s_Text, false);
 }
 
 void SettingsMenu::Written(const fr::SettingInfo& p_Info, const std::string& p_Text) {
@@ -231,6 +246,10 @@ void SettingsMenu::Written(const fr::SettingInfo& p_Info, const std::string& p_T
 
 std::string SettingsMenu::FrameValue(const fr::SettingInfo& p_Info) const {
     return ValueIn(m_FrameValues, p_Info);
+}
+
+const fr::SettingInfo* SettingsMenu::OffSwitch(const fr::SettingInfo& p_Info) const {
+    return fr::SettingOffSwitch(fr::BuiltSettings(), p_Info, fr::LookupIn(m_FrameValues));
 }
 
 bool SettingsMenu::FramePending(const fr::SettingInfo& p_Info) const {
@@ -277,7 +296,7 @@ void SettingsMenu::DrawUpdateRows(bool p_Live) {
 
     ImGui::PushID("settings-updates");
     WrappedTextAvail("Changes save and apply at once.");
-    DrawRows(fr::groups::General, s_Rows);
+    DrawRows(s_Rows);
     ImGui::PopID();
 }
 
@@ -502,20 +521,16 @@ void SettingsMenu::DrawGroup(const fr::SettingGroup& p_Group, bool p_Heading) {
 
     // The extension may draw the group's rows itself (the Randomizer's variant chances under their maps).
     if (!m_Extension || !m_Extension->DrawGroupRows(*this, p_Group, s_Rows))
-        DrawRows(p_Group, s_Rows);
+        DrawRows(s_Rows);
 
     ImGui::PopID();
     ImGui::Spacing();
 }
 
-void SettingsMenu::DrawRows(const fr::SettingGroup& p_Group, const std::vector<const fr::SettingInfo*>& p_Rows) {
+void SettingsMenu::DrawRows(const std::vector<const fr::SettingInfo*>& p_Rows) {
     for (const fr::SettingInfo* s_Info : p_Rows) {
-        bool s_ParentOn = true;
-        const std::string_view s_ParentKey = fr::SettingParent(fr::BuiltSettings(), *s_Info);
-        const fr::SettingInfo* s_Parent = s_ParentKey.empty() ? nullptr : fr::FindSetting(s_ParentKey);
-
-        if (s_Parent)
-            s_ParentOn = fr::SettingChecked(*s_Parent, FrameValue(*s_Parent));
+        // Disabled too when the switch above its switch is off.
+        const bool s_ParentOn = !OffSwitch(*s_Info);
 
         // Set by another switch of this group while that one and its own parent are on (Blend start chance under
         // Even starting locations and Start blended in): disabled, with its note under it. With its parent off, it is
@@ -527,9 +542,9 @@ void SettingsMenu::DrawRows(const fr::SettingGroup& p_Group, const std::vector<c
                 s_Locked = fr::SettingBoolOr(*s_By, FrameValue(*s_By));
         }
 
-        // Indented under its switch when the switch shows in this group.
+        // Indented under each switch above it that shows in this group.
         DrawRow(*s_Info, FrameValue(*s_Info), FramePending(*s_Info), s_ParentOn, m_FrameLive,
-                s_Parent && &fr::DisplayGroup(fr::BuiltSettings(), *s_Parent) == &p_Group, {}, s_Locked);
+                fr::SettingDepth(fr::BuiltSettings(), *s_Info), {}, s_Locked);
     }
 }
 
@@ -548,7 +563,7 @@ void SettingsMenu::Tooltip(const fr::SettingInfo& p_Info, bool p_Live, std::stri
     if (m_Extension)
         m_Extension->Tooltip(p_Info);
 
-    if (const std::string s_OnlyWith = OnlyWithNote(p_Info); !s_OnlyWith.empty())
+    if (const std::string s_OnlyWith = OnlyWithNote(p_Info, OffSwitch(p_Info)); !s_OnlyWith.empty())
         WrappedText(s_OnlyWith, s_Width);
 
     if (!p_Info.lockedBy.empty()) {
@@ -566,7 +581,7 @@ void SettingsMenu::Tooltip(const fr::SettingInfo& p_Info, bool p_Live, std::stri
 }
 
 void SettingsMenu::DrawRow(const fr::SettingInfo& p_Info, const std::string& p_Value, bool p_Pending, bool p_ParentOn,
-                           bool p_Live, bool p_Indent, std::string_view p_Shown, bool p_Locked) {
+                           bool p_Live, size_t p_Depth, std::string_view p_Shown, bool p_Locked) {
     // Checked as the row starts, so a guard armed by a row above in this frame already holds.
     const bool s_Blocked = Guarded();
     const InputBlock s_Block(s_Blocked);
@@ -582,7 +597,7 @@ void SettingsMenu::DrawRow(const fr::SettingInfo& p_Info, const std::string& p_V
     const bool s_Disabled = !p_ParentOn || s_Unusable || p_Locked || s_RowLock;
     ImGui::PushID(s_Key.c_str());
 
-    if (p_Indent)
+    for (size_t i = 0; i < p_Depth; ++i)
         ImGui::Indent();
 
     // Ended before the tooltip, which would draw dimmed under it.
@@ -644,7 +659,7 @@ void SettingsMenu::DrawRow(const fr::SettingInfo& p_Info, const std::string& p_V
                                             ? s_StepValue
                                             : s_Value;
             std::string s_Shown =
-                fmt::format("{:.{}f}{}{}", s_ShownValue, Decimals(p_Info), p_Info.unit.empty() ? "" : " ", p_Info.unit);
+                fr::SettingNumberLabel(p_Info, fmt::format("{:.{}f}", s_ShownValue, Decimals(p_Info)));
             // The slider's text is a printf format: a percent sign is written twice.
             for (size_t i = s_Shown.find('%'); i != std::string::npos; i = s_Shown.find('%', i + 2))
                 s_Shown.insert(i, 1, '%');
@@ -826,15 +841,43 @@ void SettingsMenu::DrawRow(const fr::SettingInfo& p_Info, const std::string& p_V
     if (s_RowLock)
         WrappedTextDisabled(*s_RowLock, ImGui::GetContentRegionAvail().x);
     else if (!p_ParentOn && m_Extension && m_Extension->NotesParentOff())
-        WrappedTextDisabled(OnlyWithNote(p_Info), ImGui::GetContentRegionAvail().x);
+        WrappedTextDisabled(OnlyWithNote(p_Info, OffSwitch(p_Info)), ImGui::GetContentRegionAvail().x);
+
+    if (const std::string s_Note = NoteText(p_Info); !s_Note.empty())
+        WrappedTextDisabled(s_Note, ImGui::GetContentRegionAvail().x);
 
     if (!s_Options.empty() && m_ListOpen[s_Key])
         DrawChecklist(p_Info, p_Value, s_Blocked, s_Disabled);
 
-    if (p_Indent)
+    for (size_t i = 0; i < p_Depth; ++i)
         ImGui::Unindent();
 
     ImGui::PopID();
+}
+
+std::string SettingsMenu::NoteText(const fr::SettingInfo& p_Info) {
+    if (!fr::SettingHasNote(fr::BuiltSettings(), p_Info))
+        return {};
+
+    // Not the frame's copy, which misses a slider let go in this frame.
+    std::map<std::string, std::string> s_Values = Values();
+
+    for (const auto& [s_Key, s_Text] : m_Editing) {
+        s_Values[s_Key] = s_Text;
+
+        // As KeepPartnerAboveZero will when the slider is let go.
+        const fr::SettingInfo* s_Info = fr::FindSetting(s_Key);
+        const fr::SettingInfo* s_Partner =
+            !s_Info || s_Info->notBothZero.empty() ? nullptr : fr::FindSetting(s_Info->notBothZero);
+
+        if (!s_Partner)
+            continue;
+
+        if (const auto s_Other = fr::NotBothZeroPartnerText(*s_Info, s_Text, *s_Partner, ValueIn(s_Values, *s_Partner)))
+            s_Values[std::string(s_Partner->key)] = *s_Other;
+    }
+
+    return fr::SettingNoteText(fr::BuiltSettings(), p_Info, s_Values);
 }
 
 void SettingsMenu::DrawChecklist(const fr::SettingInfo& p_Info, const std::string& p_Value, bool p_Blocked,
