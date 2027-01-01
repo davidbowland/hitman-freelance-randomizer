@@ -46,7 +46,7 @@ public:
     void Wire();
     // Whether a feature needs FreelancerMod's SignalInputPin detour.
     bool WantsInputPin() const;
-    // Whether a feature needs its ZEntityManager_ActivateEntity detour.
+    // Whether a feature needs FreelancerMod's ZEntityManager_ActivateEntity detour.
     bool WantsActivateEntity() const;
 
     // Game thread, in a Freelancer scene: the holsterable mace (concealable_mace) and long melee weapons

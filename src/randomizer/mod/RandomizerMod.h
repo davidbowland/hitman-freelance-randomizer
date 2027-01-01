@@ -3,10 +3,9 @@
 // The Randomizer (Mod.h): its features and the quality-of-life ones, their event lists, the config reads, seeds and
 // campaigns, the AI difficulty dials and their patch books, the Status tab, and the randomizer's own detours
 // (OnGenerate, the blueprint factory, StartItemStreamIn, CreateItem and the partition info), added with this as their
-// context. It reaches the plugin core's members through FreelancerMod's accessors, and is the
-// supplier sites' extension (m_SupplierWalk) and the Settings tab's (m_VariantMenu). It also copies settings from the
-// other mods (Freelancer Essentials' changes at each game start, Backup Investigations' and Loud Footsteps' once) and
-// shows the notice.
+// context. It reaches the plugin core's members through FreelancerMod's accessors, and is the supplier sites' extension
+// (m_SupplierWalk) and the Settings tab's (m_VariantMenu). It also copies settings from the other mods (Freelancer
+// Essentials' changes at each game start, Backup Investigations' and Loud Footsteps' once) and shows the notice.
 
 #include "BackupNoticeShow.h"
 #include "BlendStart.h"

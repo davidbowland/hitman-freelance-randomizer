@@ -158,7 +158,7 @@ public:
     // name. p_All (probe_npc_item_labels_all): owned and carried items and every key are named too.
     std::optional<fr::NpcLabelReply> NpcLabelLines(std::span<const fr::Guid> p_Items, bool p_Keys, bool p_All,
                                                    bool p_NewWalk);
-    // pro.repo's name of an item (the judge's), for the labels' log; empty when unknown.
+    // pro.repo's name of an item (the judge's), for the labels' and the legal keys' logs; empty when unknown.
     std::string NpcItemName(const fr::Guid& p_Id);
     // At init: the NPCs the labels saw carrying a key this mission, for the "47 picked up key" line.
     using KeySightings = std::function<std::string(const fr::Guid& p_Id)>;

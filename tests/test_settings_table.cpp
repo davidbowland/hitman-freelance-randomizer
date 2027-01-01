@@ -1218,9 +1218,9 @@ TEST_CASE("settings table: the small editions' words don't name what they lack")
     const fr::SettingInfo* missions = fr::FindSetting("log_missions");
     REQUIRE(missions != nullptr);
     CHECK(fr::SettingLabel(SettingsOf(fr::Edition::Backup), *missions) ==
-          fr::SettingLabel(SettingsOf(fr::Edition::Essentials), *missions));
+          fr::SettingLabel(SettingsOf(fr::Edition::Footsteps), *missions));
     CHECK(fr::SettingHelp(SettingsOf(fr::Edition::Backup), *missions) ==
-          fr::SettingHelp(SettingsOf(fr::Edition::Essentials), *missions));
+          fr::SettingHelp(SettingsOf(fr::Edition::Footsteps), *missions));
 }
 
 TEST_CASE("settings table: each owner's rows are the same rows in every mod that has its features, and in no other") {

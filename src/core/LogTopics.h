@@ -44,7 +44,7 @@ private:
 // constinit: ready before any code runs, whichever file logs first.
 namespace topics {
 
-// Level loads, campaign seeds, which features run.
+// Level loads, campaign seeds, which features run, keys made legal.
 inline constinit LogTopic Missions {"log_missions"};
 // How NPCs behave: whatever the mod changes in it.
 inline constinit LogTopic AiDifficulty {"log_ai_difficulty"};

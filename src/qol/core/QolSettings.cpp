@@ -229,6 +229,8 @@ ModSettings Make() {
         {.key = "log_ai_difficulty",
          .label = "Log: emetic poison spots",
          .help = "Logs where NPCs made sick by emetic poison go to throw up."},
+        {.key = "log_missions",
+         .help = "Logs each level load, which of the mod's features run in it, and the keys and keycards made legal."},
     };
     mod.rows = ArrangeSettings(mod, SettingRows({CoreRows(), QolRows(), AiLogRows()}));
     mod.intros = {QolLogsIntro(EditionOf(Edition::Essentials).modName, "items and file paths on your PC")};

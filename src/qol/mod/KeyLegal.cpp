@@ -157,7 +157,7 @@ void KeyLegal::OnStage(ZEntitySceneContext* p_Context, ESceneLoadingStage p_Stag
     }
     else if (p_Stage == ESceneLoadingStage::eLoading_ScenePlaying &&
              m_SceneMode.load(std::memory_order_relaxed) != fr::KeyLegality::Off) {
-        Contained(kTag, "the queued keys", [&] { Retry(false); });
+        Contained(kTag, "the queued keys", [&] { RetryAndLog(false); });
         Contained(kTag, "the keycard readers", [&] { WalkReaders(p_Context); });
     }
 }
@@ -329,10 +329,10 @@ void KeyLegal::Add(Record p_Record) {
 
 void KeyLegal::OnFrame(double) noexcept {
     if (m_Waiting.load(std::memory_order_relaxed))
-        Contained(kTag, "frame", [&] { Retry(true); });
+        Contained(kTag, "frame", [&] { RetryAndLog(true); });
 }
 
-void KeyLegal::Retry(bool p_Frame) {
+void KeyLegal::RetryAndLog(bool p_CountFrame) {
     std::vector<Key> s_Queue;
     {
         std::lock_guard s_Lock(m_Mutex);
@@ -355,7 +355,7 @@ void KeyLegal::Retry(bool p_Frame) {
         if (TryKey(s_Key, &s_Why))
             continue;
 
-        s_Key.frames += p_Frame ? 1 : 0;
+        s_Key.frames += p_CountFrame ? 1 : 0;
 
         if (s_Key.frames < kRetryFrames)
             Queue(s_Key);

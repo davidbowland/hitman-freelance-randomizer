@@ -14,7 +14,7 @@
 //
 // Threads: keys are activated on any thread and made legal there. The mutex guards the queue and the records, and is
 // never held during an engine call or a call into another feature. The keys' names and ids are read and logged on the
-// game thread, at the next frame: an item may not know its id yet when it is activated.
+// game thread, at eLoading_ScenePlaying or the next frame: an item may not know its id yet when it is activated.
 //
 // Lines: "key legality:" under log_missions, none outside Freelancer missions or with the setting off. Every engine
 // read and write is guarded, and the entry points catch everything.
@@ -88,15 +88,16 @@ private:
     bool TryKey(const Key& p_Key, std::string* p_Why);
     void Queue(const Key& p_Key);
     void Add(Record p_Record);
-    // Game thread: the queued keys once more, then the lines of the keys made legal since.
-    void Retry(bool p_Frame);
+    // Game thread: the queued keys once more (p_CountFrame: as one of their play-mode frames), then the lines of the
+    // keys made legal since.
+    void RetryAndLog(bool p_CountFrame);
     void LogNewKeys();
 
     const ItemName m_Name;
     fr::KeyLegality m_Mode = fr::KeyLegality::Off; // the setting (game thread)
     // The scene's: the setting at eLoading_AssetsLoaded in a Freelancer mission, else Off. Written under m_Mutex.
     std::atomic<fr::KeyLegality> m_SceneMode {fr::KeyLegality::Off};
-    std::atomic<bool> m_Waiting {false}; // Retry has something to do. Written under m_Mutex.
+    std::atomic<bool> m_Waiting {false}; // RetryAndLog has something to do. Written under m_Mutex.
 
     std::mutex m_Mutex;
     std::vector<Key> m_Queue;
