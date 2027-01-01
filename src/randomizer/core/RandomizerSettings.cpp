@@ -622,9 +622,8 @@ std::vector<SettingOverride> Words() {
                  "poisoned NPCs go to throw up."},
         {.key = "log_missions",
          .label = "Log: level loads and syndicate seeds",
-         .help =
-             "Logs each level load (with the bricks the game loads for it), the syndicate seed, which of the mod's "
-             "features run in it, and the keys and keycards made legal."},
+         .help = "Logs each level load (with the bricks the game loads for it), the syndicate seed, which of the mod's "
+                 "features run in it, and the keys and keycards made legal."},
         {.key = "footsteps_walk_range",
          .help = "How far away guards hear 47 walking, before each mission's random change.",
          .parent = "footsteps"},

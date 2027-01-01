@@ -179,6 +179,7 @@ std::vector<KeyLegal::Record> KeyLegal::Forget() {
     m_SceneMode.store(fr::KeyLegality::Off, std::memory_order_relaxed);
     m_Waiting.store(false, std::memory_order_relaxed);
     m_Queue.clear();
+    m_AlreadyLegal.clear();
     return std::exchange(m_Records, {});
 }
 
@@ -277,7 +278,11 @@ bool KeyLegal::TryKey(const Key& p_Key, std::string* p_Why) {
 
     switch (s_Outcome.result) {
         case Result::MadeLegal: Add({.illegal = s_Outcome.illegal, .id = s_Outcome.id, .key = s_Key}); break;
-        case Result::AlreadyLegal: break;
+        case Result::AlreadyLegal:
+            if (NoteAlreadyLegal(s_Key))
+                LogTo(fr::topics::Missions, "key legality: key {:016X}: already legal to pick up when activated",
+                      p_Key.blueprint);
+            break;
         case Result::Incomplete: *p_Why = std::move(s_Outcome.why); return false;
         case Result::Failed:
             LogTo(fr::topics::Missions, "key legality: key {:016X}: its pickup is left as the game has it: {}",
@@ -285,6 +290,26 @@ bool KeyLegal::TryKey(const Key& p_Key, std::string* p_Why) {
             break;
     }
 
+    return true;
+}
+
+bool KeyLegal::NoteAlreadyLegal(const Key& p_Key) {
+    std::lock_guard s_Lock(m_Mutex);
+
+    // The scene was cleared meanwhile.
+    if (!ActivationsOn())
+        return false;
+
+    const auto s_Same = [&p_Key](const Key& p_Known) {
+        return p_Known.entity == p_Key.entity && p_Known.blueprint == p_Key.blueprint;
+    };
+
+    if (std::any_of(m_Records.begin(), m_Records.end(),
+                    [&s_Same](const Record& p_Record) { return s_Same(p_Record.key); }) ||
+        std::any_of(m_AlreadyLegal.begin(), m_AlreadyLegal.end(), s_Same))
+        return false;
+
+    m_AlreadyLegal.push_back(p_Key);
     return true;
 }
 

@@ -114,8 +114,8 @@ constexpr std::array kRows = {
         T::Bool, "true", 0, 0, 0, false, {}, {}, {}, {}},
     SettingInfo {"key_legality", &groups::MissionsObjectives, "Keys and keycards",
         "In the normal game, many keycard readers are legal to use only in certain disguises, and some keys are "
-        "illegal to pick up. Choose what's legal in any disguise: using them, or picking them up too. Lockpicks, "
-        "crowbars and the electronic key hacker stay illegal, and so does trespassing.",
+        "illegal to pick up. Choose what's legal in any disguise: using them, picking them up too, or neither. "
+        "Lockpicks, crowbars and the electronic key hacker stay illegal, and so does trespassing.",
         T::Choice, "use", 0, 0, 0, false, "off|use|pickup_and_use", {}, {}, {}},
 
     // --- Safehouse -----------------------------------------------------------------------------------------------

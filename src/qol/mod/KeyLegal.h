@@ -12,7 +12,7 @@
 // The entities go with the scene, so a clear only forgets them; Restore (an unload, or Essentials pausing) makes the
 // actions illegal again. An action that is legal already is left alone.
 //
-// Threads: keys are activated on any thread and made legal there. The mutex guards the queue and the records, and is
+// Threads: keys are activated on any thread and made legal there. The mutex guards the lists of keys and actions, and is
 // never held during an engine call or a call into another feature. The keys' names and ids are read and logged on the
 // game thread, at eLoading_ScenePlaying or the next frame: an item may not know its id yet when it is activated.
 //
@@ -86,6 +86,8 @@ private:
     void WalkReaders(ZEntitySceneContext* p_Context);
     // Makes the key legal to pick up; false when its tree isn't complete yet (*p_Why: what is missing).
     bool TryKey(const Key& p_Key, std::string* p_Why);
+    // Whether a key found legal is new: neither made legal by this nor noted before. Notes it.
+    bool NoteAlreadyLegal(const Key& p_Key);
     void Queue(const Key& p_Key);
     void Add(Record p_Record);
     // Game thread: the queued keys once more (p_CountFrame: as one of their play-mode frames), then the lines of the
@@ -102,4 +104,5 @@ private:
     std::mutex m_Mutex;
     std::vector<Key> m_Queue;
     std::vector<Record> m_Records;
+    std::vector<Key> m_AlreadyLegal; // keys this had no need to change, each logged once
 };
