@@ -1,6 +1,6 @@
 #!/usr/bin/env python3
 """Builds the banner images in banner/: screenshots from banner/shots/ in a grid, or one
-screenshot with a large time on it, usually with the mod's title and tagline in a box.
+screenshot with a large countdown on it, usually with the mod's title and tagline in a box.
 banner/shots/ is gitignored; copy the screenshots there yourself. The banners are committed.
 
 Usage: scripts/banner.py [name ...]   (run from anywhere; paths are relative to the
@@ -15,17 +15,18 @@ box [width, height], a title box over the center of the grid, or band, the heigh
 strip below the grid. A box covers the corners of the tiles nearest the center, so crop so
 that nothing important sits there. With neither, the banner has no title or tagline.
 Optional: gap between tiles, bar (width of the red bar), pad (space beside the text),
-line_gap (space between the title and the tagline), caption_size, and inset (pixels that the
+line_gap (space between the title and the tagline), caption_size, inset (pixels that the
 site trims from each side: the tiles look equally wide after the trim, and captions stay
-clear of it).
+clear of it), and style (how the text looks). Without a style, text is set in the heavy
+condensed type of most banners. "game" looks like the headings in HITMAN's Freelancer menus:
+tightly spaced Helvetica, with the title in bold capitals at the left, the tagline in light
+type below it, and a dotted rule between them. Captions are in light capitals.
 
-A layout with clock instead of grid shows one shot across the whole width, darkened toward
-the right, with a large time on the dark side, so pick a shot whose subject is on the left.
-clock has time, above and below (the large text and the small lines around it), time_size
-and label_size (the largest point sizes tried), gap (the space between the lines), and area,
-[left, top, right, bottom] in banner pixels: a red bar runs along its left edge, and the text
-starts beside the bar, centered between top and bottom. The shot is darkest from the area's
-left edge on.
+A layout with clock instead of grid shows one shot across the whole width, slightly darkened
+toward the right, with the game's countdown for a timed objective drawn large on that side, so
+pick a shot whose subject is on the left. clock has above (the objective, over the yellow
+box), label and time (in the box), below (a line under the box), and left, top and width, the
+place of the box in banner pixels. Everything else follows from the width.
 
 The 1300x372 banners are Nexus Mods page headers. Nexus trims about 30 pixels from each side
 and puts the mod's name and stats over everything below about y 215, so they have no title,
@@ -52,19 +53,51 @@ except ImportError:
 DARK = (14, 14, 16)
 BACKGROUND = (12, 12, 14)
 FADE = 110  # screenshot pixels over which a crop past the bottom fades out
-SHADE = 222  # how much the dark side of a clock banner is darkened, of 255
+SHADE = 100  # how much the dark side of a clock banner is darkened, of 255
 RED = (250, 0, 12)  # the title bar of the mod windows in the screenshots
-FONTS = [
-    ("/System/Library/Fonts/Avenir Next Condensed.ttc", 8, 2),  # Heavy, Demi Bold
-    ("/usr/share/fonts/truetype/dejavu/DejaVuSansCondensed-Bold.ttf", 0, 0),
-]
+GRAY = (210, 210, 214)
+YELLOW = (255, 201, 0)  # the box of the game's countdown
+HELVETICA = "/System/Library/Fonts/HelveticaNeue.ttc"
+LIBERATION = "/usr/share/fonts/truetype/liberation/LiberationSans-Bold.ttf"
+# For each style and weight, the fonts to try, each with its index in the file.
+FONTS = {
+    None: {
+        "large": [("/System/Library/Fonts/Avenir Next Condensed.ttc", 8),  # Heavy
+                  ("/usr/share/fonts/truetype/dejavu/DejaVuSansCondensed-Bold.ttf", 0)],
+        "small": [("/System/Library/Fonts/Avenir Next Condensed.ttc", 2),  # Demi Bold
+                  ("/usr/share/fonts/truetype/dejavu/DejaVuSansCondensed-Bold.ttf", 0)],
+    },
+    "game": {
+        "large": [(HELVETICA, 1), (LIBERATION, 0)],  # Bold
+        "medium": [(HELVETICA, 10), (LIBERATION, 0)],
+        "small": [(HELVETICA, 7), (LIBERATION, 0)],  # Light
+        "countdown": [("/System/Library/Fonts/Supplemental/Arial Black.ttf", 0),
+                      (LIBERATION, 0)],
+    },
+}
+TRACKING = {None: 0, "game": -0.03}  # space added between letters, as a share of the size
 
 
-def font(size, weight):
-    for path, heavy, demi in FONTS:
+def font(size, weight, style):
+    for path, index in FONTS[style][weight]:
         if os.path.exists(path):
-            return ImageFont.truetype(path, size, index=heavy if weight == "heavy" else demi)
+            return ImageFont.truetype(path, size, index=index)
     sys.exit("No bold font found; add one to FONTS in scripts/banner.py")
+
+
+def text_width(text, face, style):
+    return face.getlength(text) + TRACKING[style] * face.size * (len(text) - 1)
+
+
+def draw_text(draw, x, y, text, face, fill, style, anchor="ls"):
+    """Draws text from x, by default along the baseline y, with the style's letter spacing."""
+    if not TRACKING[style]:
+        draw.text((x, y), text, font=face, fill=fill, anchor=anchor)
+        return
+    for i, letter in enumerate(text):
+        # The width up to and including the letter, less the letter's own, keeps the kerning.
+        offset = text_width(text[:i + 1], face, style) - face.getlength(letter)
+        draw.text((x + offset, y), letter, font=face, fill=fill, anchor=anchor)
 
 
 def cover(image, size):
@@ -90,32 +123,52 @@ def crop_shot(image, crop):
     return Image.composite(tile, Image.new("RGB", tile.size, BACKGROUND), mask)
 
 
-def fit_text(draw, text, max_width, size, weight):
+def fit_text(text, max_width, size, weight, style):
     while size > 10:
-        face = font(size, weight)
-        if draw.textlength(text, font=face) <= max_width:
+        face = font(size, weight, style)
+        if text_width(text, face, style) <= max_width:
             return face
         size -= 2
-    return font(size, weight)
+    return font(size, weight, style)
 
 
-def draw_caption(draw, text, tile, at, size):
+def draw_caption(draw, text, tile, at, size, style):
     x, y, w, h = tile
-    face = font(size, "demi")
+    face = font(size, "small", style)
+    if style == "game":
+        text = text.upper()
     bar = max(3, size // 6)
     pad = size // 2
-    box_w = bar + 2 * pad + round(draw.textlength(text, font=face))
+    box_w = bar + 2 * pad + round(text_width(text, face, style))
     box_h = round(size * 1.5)
     left = x + w - box_w if at.endswith("right") else x
     top = y + h - box_h if at.startswith("bottom") else y
     draw.rectangle((left, top, left + box_w - 1, top + box_h - 1), fill=DARK)
     draw.rectangle((left, top, left + bar - 1, top + box_h - 1), fill=RED)
-    draw.text((left + bar + pad, top + box_h // 2), text, font=face, fill="white", anchor="lm")
+    draw_text(draw, left + bar + pad, top + box_h // 2, text, face, "white", style, "lm")
+
+
+def draw_heading(draw, title, tagline, area, gap):
+    """Draws the title and tagline at the left of area, centered between its top and bottom,
+    with a dotted rule between them. Each is (text, font)."""
+    left, top, right, bottom = area
+    dot = max(2, gap // 7)
+    (_, title_top, _, title_bottom), (_, tagline_top, _, tagline_bottom) = (
+        face.getbbox(text, anchor="ls") for text, face in (title, tagline))
+    # Center the visible ink, and align the left edges of both lines with the rule.
+    block = title_bottom - title_top + 2 * gap + dot + tagline_bottom - tagline_top
+    title_base = (top + bottom - block) // 2 - title_top
+    rule = title_base + title_bottom + gap
+    for (text, face), y in ((title, title_base), (tagline, rule + dot + gap - tagline_top)):
+        ink_left = face.getmask(text).getbbox()[0]  # getbbox starts at the pen instead
+        draw_text(draw, left - ink_left, y, text, face, "white", "game")
+    for x in range(left, right - dot + 1, dot * 5 // 2):
+        draw.rectangle((x, rule, x + dot - 1, rule + dot - 1), fill=GRAY)
 
 
 def draw_clock(canvas, clock):
-    """Darkens canvas toward the right and draws the clock's three lines there."""
-    left, top, right, bottom = clock["area"]
+    """Darkens canvas toward the right and draws the game's countdown there."""
+    left, top, width = clock["left"], clock["top"], clock["width"]
     start = left * 0.55  # where the darkening begins
     shade = Image.new("L", (canvas.width, 1))
     for x in range(canvas.width):
@@ -124,23 +177,24 @@ def draw_clock(canvas, clock):
     canvas.paste(BACKGROUND, (0, 0), shade.resize(canvas.size))
 
     draw = ImageDraw.Draw(canvas)
-    bar = max(4, clock["label_size"] // 6)
-    text_left = left + bar + clock["label_size"] // 2
-    lines = []
-    for key, size, weight, fill in (("above", "label_size", "demi", (210, 210, 214)),
-                                    ("time", "time_size", "heavy", "white"),
-                                    ("below", "label_size", "demi", (210, 210, 214))):
-        face = fit_text(draw, clock[key], right - text_left, clock[size], weight)
-        _, ink_top, _, ink_bottom = draw.textbbox((0, 0), clock[key], font=face, anchor="ls")
-        ink_left = face.getmask(clock[key]).getbbox()[0]  # textbbox starts at the pen instead
-        lines.append((clock[key], face, fill, ink_left, ink_top, ink_bottom))
-    # Place the visible ink of each line, so that the gaps look equal and the left edges align.
-    block = sum(ink_bottom - ink_top for *_, ink_top, ink_bottom in lines) + 2 * clock["gap"]
-    y = (top + bottom - block) // 2
-    draw.rectangle((left, y, left + bar - 1, y + block - 1), fill=RED)
-    for text, face, fill, ink_left, ink_top, ink_bottom in lines:
-        draw.text((text_left - ink_left, y - ink_top), text, font=face, fill=fill, anchor="ls")
-        y += ink_bottom - ink_top + clock["gap"]
+    height = round(width / 7.2)  # the box and the text in it are measured from the game
+    draw.rectangle((left, top, left + width - 1, top + height - 1), fill=YELLOW)
+
+    def line(text, weight, cap, baseline, fill, inset=0, at_right=False):
+        """Draws text with capitals cap high; all measures are shares of the box's height."""
+        face = font(round(cap * height / 0.715), weight, "game")
+        ink_left, _, ink_right, _ = face.getmask(text).getbbox()
+        if at_right:
+            spacing = text_width(text, face, "game") - face.getlength(text)
+            x = left + width - inset * height - ink_right - spacing
+        else:
+            x = left + inset * height - ink_left
+        draw_text(draw, x, top + baseline * height, text, face, fill, "game")
+
+    line(clock["above"], "large", 0.52, -0.42, "white")
+    line(clock["label"], "medium", 0.35, 0.53, DARK, inset=0.16)
+    line(clock["time"], "countdown", 0.72, 0.84, DARK, inset=0.17, at_right=True)
+    line(clock["below"], "medium", 0.4, 1.76, "white")
 
 
 def compose(mod, layout, shots_dir):
@@ -152,6 +206,7 @@ def compose(mod, layout, shots_dir):
     line_gap = layout.get("line_gap", 26)
     band = layout.get("band", 0)
     inset = layout.get("inset", 0)
+    style = layout.get("style")
     if len(layout["shots"]) != cols * rows:
         sys.exit(f"{output_name(mod, layout)} needs exactly {cols * rows} shots")
 
@@ -185,7 +240,7 @@ def compose(mod, layout, shots_dir):
 
     draw = ImageDraw.Draw(canvas)
     for text, tile, at in captions:
-        draw_caption(draw, text, tile, at, layout.get("caption_size", 26))
+        draw_caption(draw, text, tile, at, layout.get("caption_size", 26), style)
 
     if not band and "box" not in layout:
         return canvas
@@ -204,8 +259,13 @@ def compose(mod, layout, shots_dir):
 
     draw = ImageDraw.Draw(canvas)
     inner = box_w - bar - 2 * pad
-    title = fit_text(draw, mod["title"], inner, layout["title_size"], "heavy")
-    tagline = fit_text(draw, mod["tagline"], inner, layout["tagline_size"], "demi")
+    name = mod["title"].upper() if style == "game" else mod["title"]
+    title = fit_text(name, inner, layout["title_size"], "large", style)
+    tagline = fit_text(mod["tagline"], inner, layout["tagline_size"], "small", style)
+    if style == "game":
+        area = (box[0] + bar + pad, box[1], box[2] - pad, box[3])
+        draw_heading(draw, (name, title), (mod["tagline"], tagline), area, line_gap)
+        return canvas.convert("RGB")
     # Center the visible ink of both lines as one block, measured from each baseline, so
     # the padding above the title matches the padding below the tagline.
     _, t_top, _, t_bottom = draw.textbbox((0, 0), mod["title"], font=title, anchor="ms")
@@ -217,8 +277,7 @@ def compose(mod, layout, shots_dir):
     title_base = top - t_top
     tagline_base = title_base + t_bottom + line_gap - g_top
     draw.text((cx, title_base), mod["title"], font=title, fill="white", anchor="ms")
-    draw.text((cx, tagline_base), mod["tagline"], font=tagline, fill=(210, 210, 214),
-              anchor="ms")
+    draw.text((cx, tagline_base), mod["tagline"], font=tagline, fill=GRAY, anchor="ms")
     return canvas.convert("RGB")
 
 
