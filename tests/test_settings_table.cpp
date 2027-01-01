@@ -1460,9 +1460,13 @@ TEST_CASE("settings table: a mod's own words, choices and checklists are for row
 TEST_CASE("settings: a row's note is worked out from the current values") {
     fr::ModSettings mod;
     mod.rows = {&kFirstTime, &kSecondTime};
-    mod.notes = {{"second_time", [](const fr::SettingLookup& value) {
-                      return value("first_time") + "+" + value("second_time") + "+" + value("no_such_key");
-                  }}};
+    // Built, then moved in: GCC 13 warns falsely (array-bounds) when a one-entry list is assigned directly.
+    mod.notes = std::vector<fr::SettingNote> {
+        {"second_time",
+         [](const fr::SettingLookup& value) {
+             return value("first_time") + "+" + value("second_time") + "+" + value("no_such_key");
+         }},
+    };
     fr::IndexSettings(mod);
 
     CHECK(fr::SettingNoteText(mod, kSecondTime, {{"first_time", "45"}, {"second_time", "30"}}) == "45+30+");
