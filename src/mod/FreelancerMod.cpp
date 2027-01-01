@@ -229,6 +229,17 @@ void FreelancerMod::EnsureInputPin(std::string_view p_For) {
     Log("detour added for {}: SignalInputPin", p_For);
 }
 
+// Never removed by hand, like the plugin's other detours: the SDK removes each one whose context is this plugin, and
+// waits for the calls inside it, before ~FreelancerMod.
+void FreelancerMod::EnsureActivateEntity(std::string_view p_For) {
+    if (m_HookedActivate)
+        return;
+
+    Hooks::ZEntityManager_ActivateEntity->AddDetour(this, &FreelancerMod::ZEntityManager_ActivateEntity);
+    m_HookedActivate = true;
+    Log("detour added for {}: ZEntityManager_ActivateEntity", p_For);
+}
+
 std::map<std::string, std::string> FreelancerMod::SettingsValues() {
     std::lock_guard s_Lock(m_SettingsMutex);
     std::map<std::string, std::string> s_Values;

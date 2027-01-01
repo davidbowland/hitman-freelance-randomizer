@@ -481,6 +481,7 @@ RandomizerMod::RandomizerMod(FreelancerMod& p_Core)
     ListClears();
     ListFrames();
     ListPins();
+    ListActivations();
     ListEvents();
     m_Lists.draw = {&m_Qol.m_NpcLabels, &m_Qol.m_SuspectMarks, &m_Qol.m_PickupNotice};
     ListRestores();
@@ -770,6 +771,17 @@ void RandomizerMod::ListPins() {
     };
 }
 
+void RandomizerMod::ListActivations() {
+    m_Lists.activations = {
+        // Loot amounts first: a money item gets its amount written.
+        &m_MoneyItems,
+        // The crate guns and the supplier walk hand offers spawned under options to their steering.
+        &m_CrateGuns,
+        m_Steps.OnActivateEntity([this] { return m_SupplierWalk.OffersOn(); },
+                                 [this](const ZEntityRef* p_Entity) { m_SupplierWalk.OnActivateEntity(p_Entity); }),
+    };
+}
+
 void RandomizerMod::ListEvents() {
     m_Lists.events = {
         &m_Qol.m_SupplierSites,
@@ -847,11 +859,6 @@ void RandomizerMod::RemoveDetours() {
     if (m_HookedPartition) {
         Hooks::IPackageManager_SPartitionInfo_SPartitionInfo->RemoveDetoursWithContext(this);
         m_HookedPartition = false;
-    }
-
-    if (m_HookedActivate) {
-        Hooks::ZEntityManager_ActivateEntity->RemoveDetoursWithContext(this);
-        m_HookedActivate = false;
     }
 }
 
@@ -974,14 +981,8 @@ void RandomizerMod::EnsureDetours() {
                               "arrange_meeting_fix / grant_* / variants");
 
     // crate_guns and the supplier steering watch offers: the activations under options.
-    const bool s_Activate = m_RandomizerConfig.lootAmounts || m_CrateGuns.On() || m_StockSteer.On();
-
-    if (s_Activate && !m_HookedActivate) {
-        Hooks::ZEntityManager_ActivateEntity->AddDetour(this, &RandomizerMod::ZEntityManager_ActivateEntity);
-        m_HookedActivate = true;
-        Log("detour added for loot_amounts / crate_guns / supplier_steer / supplier_force_pick: "
-            "ZEntityManager_ActivateEntity");
-    }
+    if (m_RandomizerConfig.lootAmounts || m_CrateGuns.On() || m_StockSteer.On())
+        m_Core.EnsureActivateEntity("loot_amounts / crate_guns / supplier_steer / supplier_force_pick");
 
     // footsteps_investigate / backup_guard: the helper's input pins.
     if (m_Investigations.Wanted())
@@ -4058,23 +4059,4 @@ DEFINE_DETOUR_WITH_CONTEXT(RandomizerMod, ZTemplateEntityBlueprintFactory*,
     load_fault::NoteFactoryBuilt();
     briefing_graphs::OnBlueprintBuilt(th, pTemplateEntityBlueprint);
     return HookResult<ZTemplateEntityBlueprintFactory*>(HookAction::Continue());
-}
-
-// Added with loot_amounts, crate_guns or the supplier walk, before the engine
-// activates the entity: money items get their amount written (loot amounts)
-// first; crate guns and the supplier walk hand offers spawned under options
-// to their steering.
-DEFINE_DETOUR_WITH_CONTEXT(RandomizerMod, void, ZEntityManager_ActivateEntity, ZEntityManager* /*th*/,
-                           ZEntityRef* entity, void* /*a3*/) {
-    (void)p_Hook; // declared by DEFINE_DETOUR_WITH_CONTEXT
-    if (m_MoneyItems.OutputPinsOn())
-        m_MoneyItems.OnActivateEntity(entity);
-
-    if (m_CrateGuns.OutputPinsOn())
-        m_CrateGuns.OnActivateEntity(entity);
-
-    if (m_SupplierWalk.OffersOn())
-        m_SupplierWalk.OnActivateEntity(entity);
-
-    return HookResult<void>(HookAction::Continue());
 }
