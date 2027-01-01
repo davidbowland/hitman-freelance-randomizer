@@ -141,7 +141,7 @@ std::string TrialStatus(const TimedSettings& settings, const MapPace& pace, int 
 
 } // namespace
 
-TEST_CASE("timed limits: only the five objectives are known, in any case") {
+TEST_CASE("timed limits: an objective is found by its id in any case, and an unknown id finds none") {
     CHECK(Disguises().number == 117);
     CHECK(TimeTrial().perTarget);
     CHECK_FALSE(fr::FindTimedObjective("4d153527-7d08-438a-ad1e-e304ebd0720c"));
@@ -452,7 +452,7 @@ TEST_CASE("timed status: a reset objective, by its name without the showdown") {
           "Reset time: 4:30 for Timed - Pacify Suspects - Silent (set time 4:30)");
 }
 
-TEST_CASE("timed status: a reset objective with the pace on") {
+TEST_CASE("timed status: a reset objective says which pace or set time its limit comes from") {
     const auto status = [](const fr::TimedObjective& objective, const MapPace& pace, std::optional<int> roll = {}) {
         return fr::TimedStatusText(objective, fr::LimitsFor(objective, {}, pace, roll), {});
     };

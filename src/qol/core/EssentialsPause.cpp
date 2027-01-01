@@ -2,7 +2,7 @@
 
 namespace fr {
 
-PausedCalloutCopy PausedCalloutText(bool p_OlderRandomizer) {
+PausedCalloutCopy EssentialsPausedCalloutText(bool p_OlderRandomizer) {
     PausedCalloutCopy s_Text;
     s_Text.title = "Freelancer Essentials is paused";
     s_Text.body = p_OlderRandomizer

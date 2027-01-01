@@ -95,9 +95,9 @@ enum class LimitSource : uint8_t {
 struct TimedLimit {
     int seconds = 0; // what the countdown starts at
     LimitSource source = LimitSource::SetTime;
-    int before = 0; // the set time, or the percent of the usual one, before the random change
-    int usual = 0;  // the pace: the usual time, or a reset objective's usual longest wait, rounded
-    int percent = 0;
+    int before = 0;          // the set time, or the percent of the usual one, before the random change
+    int usual = 0;           // the pace: the usual time, or a reset objective's usual longest wait, rounded
+    int percent = 0;         // the pace's percent of the usual time; 0 for a set time
     std::optional<int> roll; // the random change; empty: none
     bool floored = false;    // raised to kLeastLimit
 };

@@ -174,7 +174,8 @@ struct RandomizerConfig {
     bool showdownPrestigeShuffle = true;
     // Showdown objectives the shuffle never draws (showdown_prestige_exclude, fr::kDefaultShowdownPrestigeExclude).
     std::set<int32_t> showdownPrestigeExclude;
-    // Random time limits (TimedRoll.h): each mission's change to the timed objectives' limits. ini timed_random,
+    // Random time limits (TimedRoll.h): each mission's change to the timed objectives' limits. Only for the config log
+    // and the rows' defaults: each fetch reads the menu's values (ReadTimedRandom). ini timed_random,
     // timed_random_seconds.
     TimedRandom timedRandom;
     // Footstep hearing (Footsteps.h), whatever dials says: turns the

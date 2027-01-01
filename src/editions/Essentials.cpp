@@ -52,7 +52,7 @@ public:
 private:
     void ForgetScene() override;
     fr::PausedCalloutCopy PausedCallout(bool p_OlderRandomizer) const override {
-        return fr::PausedCalloutText(p_OlderRandomizer);
+        return fr::EssentialsPausedCalloutText(p_OlderRandomizer);
     }
 
     QolFeatures m_Qol;

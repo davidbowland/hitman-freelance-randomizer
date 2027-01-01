@@ -694,7 +694,7 @@ TEST_CASE("pace: a reset objective's is the median of each win's longest wait, f
     CHECK(fr::PaceFor(history, kParis, 120).source == PaceSource::NoWins);
 }
 
-TEST_CASE("pace: what there is to go on") {
+TEST_CASE("pace: the source says whether there are wins, none yet, a showdown or no known map") {
     const std::vector<MissionRun> history {Run({1000}), Run({700}, kParisShowdown, 126)};
     CHECK(fr::PaceFor(history, kParis, 119).source == PaceSource::Wins);
     CHECK_FALSE(fr::PaceFor(history, kParis, 119).gap);

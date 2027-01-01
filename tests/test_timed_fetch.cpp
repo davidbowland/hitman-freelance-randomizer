@@ -219,7 +219,7 @@ TEST_CASE("timed fetch: an objective held twice is changed in both places or in 
     CHECK_FALSE(kept.problem.empty());
 }
 
-TEST_CASE("timed fetch: the log lines") {
+TEST_CASE("timed fetch: the log lines give each limit with its source, and each win's times") {
     TimedFetch fetch = Fetch({{kParis, 119, {1000}}, {kParis, 117, {2000}}});
     fetch.change = fr::TimedChange {30, 1, [](int32_t, std::string_view, int, int) { return -12; }};
     CHECK(fr::OutcomeText(fr::OutcomeFor(Disguises(), std::vector<JsonNode> {Reset()}, fetch, nullptr)) ==

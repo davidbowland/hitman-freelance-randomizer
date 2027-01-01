@@ -49,7 +49,7 @@ TEST_CASE("mission times file: one line per win, read back the same") {
     CHECK(read.badLines == 0);
 }
 
-TEST_CASE("mission times file: a history without wins") {
+TEST_CASE("mission times file: a history without wins reads back empty, and one without the columns' line is refused") {
     const fr::MissionTimes read = fr::ParseMissionTimes(fr::FormatMissionTimes({}));
     CHECK(read.read == MissionTimesRead::Ok);
     CHECK(read.runs.empty());

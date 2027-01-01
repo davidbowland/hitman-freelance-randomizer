@@ -82,7 +82,7 @@ def font(size, weight, style):
     for path, index in FONTS[style][weight]:
         if os.path.exists(path):
             return ImageFont.truetype(path, size, index=index)
-    sys.exit("No bold font found; add one to FONTS in scripts/banner.py")
+    sys.exit(f"No {weight!r} font found for the style {style!r}; add one to FONTS in scripts/banner.py")
 
 
 def text_width(text, face, style):

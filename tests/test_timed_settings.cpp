@@ -106,7 +106,7 @@ TEST_CASE("timed settings: both of Time Trial's times 0 in the ini make the time
     CHECK(fr::ReadTimedSettings(Texts {{"timed_trial_per_target", "0"}}).trialPerTarget == 0);
 }
 
-TEST_CASE("timed settings: the example line under the time per target") {
+TEST_CASE("timed settings: the example line follows the set times and the Randomizer's random change") {
     using E = fr::Edition;
     const std::string plain = "Set times for 1 to 4 targets: 4:00, 6:00, 8:00, 10:00";
     CHECK(Example(E::Randomizer, {}) == plain + ", each up to 0:30 longer or shorter");

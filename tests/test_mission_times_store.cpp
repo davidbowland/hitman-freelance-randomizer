@@ -45,12 +45,12 @@ TEST_CASE("mission times store: a win the other mod saved meanwhile is kept") {
     const TempDir dir("fr_times_shared");
     const std::filesystem::path file = dir.path / "times.txt";
     MissionTimesStore randomizer(file);
-    MissionTimesStore essentials(file);
+    MissionTimesStore timers(file);
 
     CHECK(randomizer.Load().runs == Runs {});
-    CHECK(essentials.Save(kFirst).saved);
+    CHECK(timers.Save(kFirst).saved);
     CHECK(randomizer.Save(kSecond).saved);
-    CHECK(essentials.Save(kThird).saved);
+    CHECK(timers.Save(kThird).saved);
     CHECK(InFile(file) == Runs {kFirst, kSecond, kThird});
     CHECK(randomizer.Load().runs == Runs {kFirst, kSecond, kThird});
 }
