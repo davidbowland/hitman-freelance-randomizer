@@ -11,6 +11,7 @@
 #include "EntityReads.h" // ItemOut, SafeItem, SafeEntityPayload
 #include "EntityWalk.h"
 #include "EventName.h"
+#include "ExeScan.h"
 #include "HeroInventory.h"
 #include "InventoryList.h"
 #include "Guard.h"
@@ -606,14 +607,6 @@ PlanInputBuild BuildPlanInput(const fr::LoadoutState& p_State, const EntryMap& p
 // The SDK's RequestNewItem pattern (ZHMModSDK Functions.cpp).
 const std::string kRequestNewItemPattern("\x4C\x8B\xDC\x49\x89\x6B\x08", 7);
 constexpr std::string_view kRequestNewItemMask = "xxxxxxx";
-
-fr::MemReader GameMemory() {
-    return [](uint64_t p_Address, void* p_Out, size_t p_Size) {
-        if (p_Address < 0x10000 || p_Address + p_Size < p_Address)
-            return false;
-        return ReadEngineBytes(static_cast<uintptr_t>(p_Address), p_Out, p_Size) == 0;
-    };
-}
 
 std::optional<uint64_t> ReadQword(uint64_t p_Address) {
     uint64_t s_Value = 0;
@@ -2663,17 +2656,6 @@ void RandomLoadout::CheckHeroState() {
     }
 
     const fr::ImageInfo& s_Image = *m_Image;
-    const fr::MemReader s_Read = GameMemory();
-    const auto s_Matches = [&](const std::string& p_Pattern, std::string_view p_Mask) {
-        std::vector<uint64_t> s_Found;
-        for (const fr::ImageSection& s_Section : s_Image.sections) {
-            if (!s_Section.executable)
-                continue;
-            for (const uint64_t s_At : fr::FindPattern(s_Read, s_Section.start, s_Section.size, p_Pattern, p_Mask, 4))
-                s_Found.push_back(s_At);
-        }
-        return s_Found;
-    };
     const auto s_Where = [&](const std::vector<uint64_t>& p_Found) {
         std::string s_Text;
         for (const uint64_t s_At : p_Found)
@@ -2681,8 +2663,8 @@ void RandomLoadout::CheckHeroState() {
         return s_Text.empty() ? std::string("none") : s_Text;
     };
 
-    const std::vector<uint64_t> s_Reads = s_Matches(kHeroStateReadPattern, kHeroStateReadMask);
-    const std::vector<uint64_t> s_Writes = s_Matches(kHeroStateWritePattern, kHeroStateWriteMask);
+    const std::vector<uint64_t> s_Reads = FindInCode(s_Image, kHeroStateReadPattern, kHeroStateReadMask, 4);
+    const std::vector<uint64_t> s_Writes = FindInCode(s_Image, kHeroStateWritePattern, kHeroStateWriteMask, 4);
 
     if (s_Reads.size() != 1)
         m_HeroStateWhy =
@@ -3262,15 +3244,7 @@ void RandomLoadout::CheckImage() {
     // module base over SizeOfCode bytes, so it must be the only match in the
     // exe's code.
     const uint64_t s_Request = EngineFunctionAddress(Functions::ZWorldInventory_RequestNewItem);
-    std::vector<uint64_t> s_RequestAll;
-
-    for (const fr::ImageSection& s_Section : s_Image.sections) {
-        if (!s_Section.executable)
-            continue;
-        for (const uint64_t s_At :
-             fr::FindPattern(s_Read, s_Section.start, s_Section.size, kRequestNewItemPattern, kRequestNewItemMask, 16))
-            s_RequestAll.push_back(s_At);
-    }
+    const std::vector<uint64_t> s_RequestAll = FindInCode(s_Image, kRequestNewItemPattern, kRequestNewItemMask, 16);
 
     if (!s_Request)
         m_RequestNewItemWhy = "the SDK did not locate it";
