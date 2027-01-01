@@ -243,6 +243,33 @@ TEST_CASE("npc pass: time goes on while the game can't be read") {
     CHECK_FALSE(d.Frame());
 }
 
+TEST_CASE("npc pass: one long frame after a bump still leaves 47 the 3 seconds") {
+    Doorway d;
+    d.Put(kAnn, 0.7f);
+    d.Frame();
+
+    d.Put(kAnn, 0.95f);
+    CHECK(d.Frame(5.0));
+    CHECK(d.Play(2.9).always);
+    d.Play(0.2);
+    CHECK_FALSE(d.open);
+}
+
+TEST_CASE("npc pass: an open gate outlasts a short gap in what can be read, not a long one") {
+    fr::NpcPass pass;
+
+    // However long the first bad frame is.
+    CHECK(pass.Wait(1.0));
+    CHECK(pass.Wait(0.1));
+    CHECK(pass.Wait(0.1));
+    CHECK_FALSE(pass.Wait(0.1));
+    CHECK_FALSE(pass.Wait(0.0));
+
+    // A frame that could be read ends the gap.
+    pass.Tick(kFrame, true, {}, {});
+    CHECK(pass.Wait(0.1));
+}
+
 TEST_CASE("npc pass: nothing changes while the game is paused") {
     Doorway d;
     d.Put(kAnn, 0.7f);

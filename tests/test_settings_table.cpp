@@ -1212,7 +1212,7 @@ TEST_CASE("settings table: the small editions' words don't name what they lack")
     REQUIRE(log != nullptr);
     CHECK(fr::SettingLabel(SettingsOf(fr::Edition::Footsteps), *log) == "Log: footsteps");
     CHECK(fr::SettingLabel(SettingsOf(fr::Edition::Essentials), *log) ==
-          "Log: emetic poison spots and walking past NPCs");
+          "Log: emetic poison spots and walking through NPCs");
     CHECK(fr::SettingLabel(SettingsOf(fr::Edition::Randomizer), *log) == "Log: AI difficulty rolls");
     // A row that neither mod has words of its own for reads the same in both.
     const fr::SettingInfo* missions = fr::FindSetting("log_missions");

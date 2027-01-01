@@ -112,7 +112,7 @@ constexpr std::array kRows = {
         "it. On: a death the game itself says you didn't cause is free. Your kills, accidents, poison and explosives "
         "still cost merces, and so do deaths in a crowd.",
         T::Bool, "true", 0, 0, 0, false, {}, {}, {}, {}},
-    SettingInfo {"walk_past_npcs", &groups::MissionsObjectives, "Walk past NPCs after bumping into them",
+    SettingInfo {"walk_past_npcs", &groups::MissionsObjectives, "Walk through NPCs after bumping into them",
         "When 47 bumps into an NPC, they stay in his way for a moment, and then he can walk through them for about 3 "
         "seconds. This keeps them from trapping you in doorways. Off: they block you as in the normal game.",
         T::Bool, "true", 0, 0, 0, false, {}, {}, {}, {}},
@@ -226,8 +226,8 @@ ModSettings Make() {
     mod.overrides = {
         {.key = "check_for_updates", .help = kQolUpdateHelp},
         {.key = "log_ai_difficulty",
-         .label = "Log: emetic poison spots and walking past NPCs",
-         .help = "Logs where NPCs made sick by emetic poison go to throw up, and when 47 can walk past the NPCs he "
+         .label = "Log: emetic poison spots and walking through NPCs",
+         .help = "Logs where NPCs made sick by emetic poison go to throw up, and when 47 can walk through the NPCs he "
                  "bumped into."},
     };
     mod.rows = ArrangeSettings(mod, SettingRows({CoreRows(), QolRows(), AiLogRows()}));

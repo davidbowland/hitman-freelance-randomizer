@@ -1,4 +1,4 @@
-// Walking past NPCs (see NpcPassGate.h). Engine reads and writes go through the guarded helpers of ActorReads.h,
+// Walking through NPCs (see NpcPassGate.h). Engine reads and writes go through the guarded helpers of ActorReads.h,
 // EntityReads.h, EntityWalk.h, Guard.h and HeroInventory.h; no engine function is called at an address found here.
 
 #include "NpcPassGate.h"
@@ -36,7 +36,11 @@ constexpr std::string_view kWalkingRtti = ".?AVZHM5MovementLocomotion@@";
 constexpr std::string_view kGateReadCode("\x44\x38\xA6\x39\x0C\x00\x00", 7);
 constexpr std::string_view kGateSetCode("\x88\x81\x39\x0C\x00\x00", 6);
 
-constexpr double kNearby = 3.0;       // m, the NPCs looked at
+// Game seconds between looks at every actor for NPCs newly near 47.
+constexpr double kScanEvery = 0.25;
+// Meters: the NPCs read every frame. Wide enough that none can reach 47 unseen between two looks: from here to contact
+// (0.75 m) in 0.25 s takes 17 m/s, far more than 47 and an NPC running at each other.
+constexpr double kNearby = 5.0;
 constexpr size_t kMaxGateLines = 200; // a mission
 
 template <class T>
@@ -120,7 +124,10 @@ void NpcPassGate::OnStage(ZEntitySceneContext* p_Context, ESceneLoadingStage p_S
         m_Opened = 0;
         m_OpenSeconds = 0.0;
         m_GateLines = 0;
-        m_Unread = 0;
+        m_ScanIn = 0.0;
+        m_UnreadFrames = 0;
+        m_Frames = 0;
+        m_TotalMs = 0.0;
         m_SlowestMs = 0.0;
         m_Running = true;
     });
@@ -142,9 +149,10 @@ void NpcPassGate::Stop(std::string_view p_Why) noexcept {
 
     Contained(kTag, "stop", [&] {
         LogTo(fr::topics::AiDifficulty,
-              "walk past npcs: {}: 47 could walk past NPCs {} times, for {:.1f} s in all; {} frames where 47 or the "
-              "NPCs could not be read; slowest frame {:.2f} ms{}",
-              p_Why, m_Opened, m_OpenSeconds, m_Unread, m_SlowestMs,
+              "walk past npcs: {}: 47 could walk through NPCs {} times, for {:.1f} s in all; {} frames, {} where 47 "
+              "or the NPCs could not be read; average frame {:.3f} ms, slowest {:.2f} ms{}",
+              p_Why, m_Opened, m_OpenSeconds, m_Frames, m_UnreadFrames,
+              m_Frames ? m_TotalMs / static_cast<double>(m_Frames) : 0.0, m_SlowestMs,
               !s_Held                       ? ""
               : s_Back == PutBack::Done     ? "; the collision was off and is back on"
               : s_Back == PutBack::TheGames ? "; the collision was off and the game has set its own value since"
@@ -166,8 +174,11 @@ void NpcPassGate::OnFrame(double p_GameSeconds) noexcept {
     const bool s_Ok = Contained(kTag, "frame", [&] {
         const auto s_Start = std::chrono::steady_clock::now();
         Tick(std::max(0.0, p_GameSeconds));
-        m_SlowestMs = std::max(
-            m_SlowestMs, std::chrono::duration<double, std::milli>(std::chrono::steady_clock::now() - s_Start).count());
+        const double s_Ms =
+            std::chrono::duration<double, std::milli>(std::chrono::steady_clock::now() - s_Start).count();
+        ++m_Frames;
+        m_TotalMs += s_Ms;
+        m_SlowestMs = std::max(m_SlowestMs, s_Ms);
     });
 
     if (!s_Ok)
@@ -178,16 +189,24 @@ void NpcPassGate::Tick(double p_Seconds) {
     if (m_Held)
         m_OpenSeconds += p_Seconds;
 
+    m_ScanIn -= p_Seconds;
     HeroOut s_Hero {};
-    std::optional<fr::SpotPoint> s_At;
+    const bool s_HeroRead = !SafeHero(&s_Hero) && s_Hero.entity && s_Hero.hitman;
+    const auto s_HeroAt = reinterpret_cast<uintptr_t>(s_Hero.hitman);
+    const std::optional<fr::SpotPoint> s_At = s_HeroRead ? PointOf(s_Hero.entity) : std::nullopt;
 
-    if (!SafeHero(&s_Hero) && s_Hero.entity && s_Hero.hitman)
-        s_At = PointOf(s_Hero.entity);
+    if (!s_At || !UpdateNear(*s_At)) {
+        ++m_UnreadFrames;
+        const bool s_MayStay = m_Pass.Wait(p_Seconds);
 
-    if (!s_At || !FindNear(*s_At)) {
-        ++m_Unread;
-        m_Pass.Wait(p_Seconds);
-        Close(s_At ? "the NPCs could not be read" : "47 could not be read");
+        if (!m_Held)
+            return;
+
+        if (s_HeroRead && !WalkingObject(s_HeroAt))
+            Close("47 is not just walking");
+        else if (!s_MayStay)
+            Close(s_At ? "the NPCs could not be read" : "47 could not be read");
+
         return;
     }
 
@@ -202,7 +221,6 @@ void NpcPassGate::Tick(double p_Seconds) {
     if (!s_Answer.open && !m_Held)
         return;
 
-    const auto s_HeroAt = reinterpret_cast<uintptr_t>(s_Hero.hitman);
     const std::optional<uintptr_t> s_Walking = WalkingObject(s_HeroAt);
 
     if (!s_Walking)
@@ -213,34 +231,42 @@ void NpcPassGate::Tick(double p_Seconds) {
         Close(AnswerText(s_Answer));
 }
 
-// The living NPCs within kNearby of 47 into m_Near. False when the list of NPCs couldn't be read (m_Near stays).
-bool NpcPassGate::FindNear(const fr::SpotPoint& p_Hero) {
+// The living NPCs within kNearby of 47 into m_Near: every kScanEvery seconds from all the actors, on the other frames
+// from those already in it. Only actors the engine lists this frame are used. False when the list couldn't be read
+// (m_Near stays).
+bool NpcPassGate::UpdateNear(const fr::SpotPoint& p_Hero) {
     std::vector<ActorRef> s_Actors;
     size_t s_Total = 0;
 
     if (!Globals::ActorManager || ReadActivatedActors(Globals::ActorManager, s_Actors, &s_Total))
         return false;
 
+    const bool s_Scan = m_ScanIn <= 0.0;
     std::vector<Near> s_Now;
 
     for (const auto& [s_Entity, s_Actor] : s_Actors) {
         if (!s_Entity || !s_Actor)
             continue;
 
-        ActorCore s_Core {};
+        const auto s_Before =
+            std::find_if(m_Near.begin(), m_Near.end(), [&](const Near& p_Near) { return p_Near.entity == s_Entity; });
+        const bool s_Known = s_Before != m_Near.end();
 
-        if (SafeActorCore(s_Actor, &s_Core) || !s_Core.alive || !s_Core.enabled || s_Core.crowd)
+        if (!s_Known && !s_Scan)
+            continue;
+
+        ActorCore s_Core {};
+        const bool s_CoreRead = !SafeActorCore(s_Actor, &s_Core);
+
+        if (s_CoreRead && (!s_Core.alive || !s_Core.enabled || s_Core.crowd))
             continue;
 
         // Refreshing a stale position is a write, safe as the engine lists the actor this frame.
-        std::optional<fr::SpotPoint> s_At = PointOf(s_Entity);
+        std::optional<fr::SpotPoint> s_At = s_CoreRead ? PointOf(s_Entity) : std::nullopt;
 
-        // One whose position can't be read stays where it last was.
+        // One that can't be read stays where it last was.
         if (!s_At) {
-            const auto s_Before = std::find_if(m_Near.begin(), m_Near.end(),
-                                               [&](const Near& p_Near) { return p_Near.entity == s_Entity; });
-
-            if (s_Before == m_Near.end())
+            if (!s_Known)
                 continue;
 
             s_At = s_Before->at;
@@ -251,6 +277,10 @@ bool NpcPassGate::FindNear(const fr::SpotPoint& p_Hero) {
     }
 
     m_Near = std::move(s_Now);
+
+    if (s_Scan)
+        m_ScanIn = kScanEvery;
+
     return true;
 }
 
@@ -286,7 +316,7 @@ void NpcPassGate::Open(uintptr_t p_Hero, uintptr_t p_Movement, const fr::PassAns
         return;
 
     ++m_Opened;
-    LogGate("47 can walk past NPCs", AnswerText(p_Answer));
+    LogGate("47 can walk through NPCs", AnswerText(p_Answer));
 }
 
 void NpcPassGate::Close(std::string_view p_Why) {

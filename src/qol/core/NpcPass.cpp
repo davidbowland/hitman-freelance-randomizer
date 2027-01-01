@@ -45,6 +45,7 @@ const char* PassReasonText(PassReason reason) {
 }
 
 PassAnswer NpcPass::Tick(double seconds, bool open, SpotPoint hero, std::span<const PassNpc> npcs) {
+    m_Unread.reset();
     std::vector<Known> now;
     now.reserve(npcs.size());
     Nearest any;
@@ -60,7 +61,7 @@ PassAnswer NpcPass::Tick(double seconds, bool open, SpotPoint hero, std::span<co
 
         if (known.state == State::Touched && known.seconds >= kPassTouchedSeconds) {
             known.state = State::Passable;
-            known.seconds -= kPassTouchedSeconds;
+            known.seconds = 0.0; // the whole time from here, however long the frame was
         }
 
         if (known.state == State::Passable && known.seconds >= kPassSeconds && distance >= kPassClear)
@@ -92,9 +93,12 @@ PassAnswer NpcPass::Tick(double seconds, bool open, SpotPoint hero, std::span<co
     return {false, PassReason::Clear, any.npc, any.distance};
 }
 
-void NpcPass::Wait(double seconds) {
+bool NpcPass::Wait(double seconds) {
     for (Known& known : m_Known)
         known.seconds += seconds;
+
+    m_Unread = m_Unread ? *m_Unread + seconds : 0.0;
+    return *m_Unread < kPassUnreadSeconds;
 }
 
 } // namespace fr

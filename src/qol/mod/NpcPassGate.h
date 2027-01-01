@@ -1,6 +1,6 @@
 #pragma once
 
-// Walking past NPCs (walk_past_npcs, on by default; the pure part is qol/core/NpcPass.h): once 47 has bumped into an
+// Walking through NPCs (walk_past_npcs, on by default; the pure part is qol/core/NpcPass.h): once 47 has bumped into an
 // NPC, he can walk through them for a few seconds instead of being stuck behind them.
 //
 // "The gate" is the byte at ZHitman5+0xC39: 1 while 47's movement collides with NPCs. At 0 he passes through all of
@@ -64,7 +64,7 @@ private:
     void CheckCode();
     void Stop(std::string_view p_Why) noexcept;
     void Tick(double p_Seconds);
-    bool FindNear(const fr::SpotPoint& p_Hero);
+    bool UpdateNear(const fr::SpotPoint& p_Hero);
     std::optional<uintptr_t> WalkingObject(uintptr_t p_Hero) const;
     void Open(uintptr_t p_Hero, uintptr_t p_Movement, const fr::PassAnswer& p_Answer);
     void Close(std::string_view p_Why);
@@ -87,6 +87,9 @@ private:
     size_t m_Opened = 0;
     double m_OpenSeconds = 0.0;
     size_t m_GateLines = 0;
-    size_t m_Unread = 0; // frames in which 47 or the NPCs couldn't be read
+    double m_ScanIn = 0.0;     // game seconds until the next look at every actor
+    size_t m_UnreadFrames = 0; // 47 or the NPCs couldn't be read
+    size_t m_Frames = 0;
+    double m_TotalMs = 0.0;
     double m_SlowestMs = 0.0;
 };

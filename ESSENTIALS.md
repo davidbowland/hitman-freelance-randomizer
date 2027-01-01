@@ -45,7 +45,7 @@ Every feature is on from the start, except that **Gear slots** starts at 15, whi
 - NPCs sick from emetic poison prefer to throw up where you can kill them
   - Adjust how strongly
 - Lose no merces for deaths you didn't cause
-- Walk past an NPC a moment after you bump into them, so they can't trap you in doorways
+- Walk through an NPC a moment after you bump into them, so they can't trap you in doorways
 - Passers-by interrupt suppliers less often
 
 ### Safehouse

@@ -1,7 +1,7 @@
 #pragma once
 
-// Walking past NPCs (walk_past_npcs): the pure part, which decides each frame whether 47 may walk through the NPCs near
-// him. qol/mod/NpcPassGate.h reads the game and acts on the answer.
+// Walking through NPCs (walk_past_npcs): the pure part, which decides each frame whether 47 may walk through the
+// NPCs near him. qol/mod/NpcPassGate.h reads the game and acts on the answer.
 //
 // The game has one switch ("the gate") for 47's collision with every NPC at once. So each NPC has a state of its own,
 // and the gate opens only while it lets 47 through nobody he hasn't bumped into:
@@ -16,6 +16,7 @@
 
 #include <cstdint>
 #include <limits>
+#include <optional>
 #include <span>
 #include <vector>
 
@@ -32,6 +33,8 @@ inline constexpr double kPassHeight = 1.0;
 // Game seconds.
 inline constexpr double kPassTouchedSeconds = 0.3;
 inline constexpr double kPassSeconds = 3.0;
+// An open gate stays open this long while 47 or the NPCs can't be read: one bad frame must not push him out of someone.
+inline constexpr double kPassUnreadSeconds = 0.25;
 
 struct PassNpc {
     uint64_t id = 0;
@@ -62,10 +65,14 @@ public:
     // listed is forgotten.
     PassAnswer Tick(double seconds, bool open, SpotPoint hero, std::span<const PassNpc> npcs);
 
-    // A frame in which 47 or the NPCs couldn't be read: only the time passes.
-    void Wait(double seconds);
+    // A frame in which 47 or the NPCs couldn't be read: only the time passes. Whether an open gate may stay open: until
+    // kPassUnreadSeconds after the first such frame in a row.
+    bool Wait(double seconds);
 
-    void Reset() { m_Known.clear(); }
+    void Reset() {
+        m_Known.clear();
+        m_Unread.reset();
+    }
 
 private:
     enum class State : uint8_t { Solid, Touched, Passable };
@@ -77,6 +84,7 @@ private:
     };
 
     std::vector<Known> m_Known;
+    std::optional<double> m_Unread; // seconds since the first unread frame in a row
 };
 
 } // namespace fr

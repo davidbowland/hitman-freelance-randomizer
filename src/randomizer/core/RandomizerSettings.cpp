@@ -616,7 +616,7 @@ std::vector<SettingOverride> Words() {
         {.key = "log_ai_difficulty",
          .label = "Log: AI difficulty rolls",
          .help = "Logs the AI difficulty values, guard senses and footstep ranges the mod rolls for each mission, "
-                 "where poisoned NPCs go to throw up, and when 47 can walk past the NPCs he bumped into."},
+                 "where poisoned NPCs go to throw up, and when 47 can walk through the NPCs he bumped into."},
         {.key = "log_missions",
          .label = "Log: level loads and syndicate seeds",
          .help =
