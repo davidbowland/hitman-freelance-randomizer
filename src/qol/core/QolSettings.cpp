@@ -112,6 +112,10 @@ constexpr std::array kRows = {
         "it. On: a death the game itself says you didn't cause is free. Your kills, accidents, poison and explosives "
         "still cost merces, and so do deaths in a crowd.",
         T::Bool, "true", 0, 0, 0, false, {}, {}, {}, {}},
+    SettingInfo {"walk_past_npcs", &groups::MissionsObjectives, "Walk past NPCs after bumping into them",
+        "When 47 bumps into an NPC, they stay in his way for a moment, and then he can walk through them for about 3 "
+        "seconds. This keeps them from trapping you in doorways. Off: they block you as in the normal game.",
+        T::Bool, "true", 0, 0, 0, false, {}, {}, {}, {}},
 
     // --- Safehouse -----------------------------------------------------------------------------------------------
     SettingInfo {"safehouse_coin", &groups::Safehouse, "Bird's nest coin always spawns",
@@ -199,6 +203,7 @@ constexpr std::array kStarts = {
     Start {"suspect_look_marks", +[](const QolConfig& c) { return SettingText(c.suspectLookMarks); }},
     Start {"showdown_auto_select", +[](const QolConfig& c) { return SettingText(c.showdownAutoSelect); }},
     Start {"waive_death_penalty", +[](const QolConfig& c) { return SettingText(c.waiveDeathPenalty); }},
+    Start {"walk_past_npcs", +[](const QolConfig& c) { return SettingText(c.walkPastNpcs); }},
     Start {"safehouse_coin", +[](const QolConfig& c) { return SettingText(c.safehouseCoin); }},
     Start {"supply_crate_coin", +[](const QolConfig& c) { return SettingText(c.supplyCrateCoin); }},
     Start {"fishing_script", +[](const QolConfig& c) { return SettingText(c.fishingScript); }},
@@ -221,8 +226,9 @@ ModSettings Make() {
     mod.overrides = {
         {.key = "check_for_updates", .help = kQolUpdateHelp},
         {.key = "log_ai_difficulty",
-         .label = "Log: emetic poison spots",
-         .help = "Logs where NPCs made sick by emetic poison go to throw up."},
+         .label = "Log: emetic poison spots and walking past NPCs",
+         .help = "Logs where NPCs made sick by emetic poison go to throw up, and when 47 can walk past the NPCs he "
+                 "bumped into."},
     };
     mod.rows = ArrangeSettings(mod, SettingRows({CoreRows(), QolRows(), AiLogRows()}));
     mod.intros = {QolLogsIntro(EditionOf(Edition::Essentials).modName, "items and file paths on your PC")};

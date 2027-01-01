@@ -1145,6 +1145,7 @@ TEST_CASE("settings table: Essentials' rows, in the order its tab shows them") {
                                                                             "sick_spot_kill_boost",
                                                                             "waive_death_penalty",
                                                                             "supplier_small_zone",
+                                                                            "walk_past_npcs",
                                                                             "safehouse_coin",
                                                                             "supply_crate_coin",
                                                                             "fishing_script",
@@ -1210,7 +1211,8 @@ TEST_CASE("settings table: the small editions' words don't name what they lack")
     const fr::SettingInfo* log = fr::FindSetting("log_ai_difficulty");
     REQUIRE(log != nullptr);
     CHECK(fr::SettingLabel(SettingsOf(fr::Edition::Footsteps), *log) == "Log: footsteps");
-    CHECK(fr::SettingLabel(SettingsOf(fr::Edition::Essentials), *log) == "Log: emetic poison spots");
+    CHECK(fr::SettingLabel(SettingsOf(fr::Edition::Essentials), *log) ==
+          "Log: emetic poison spots and walking past NPCs");
     CHECK(fr::SettingLabel(SettingsOf(fr::Edition::Randomizer), *log) == "Log: AI difficulty rolls");
     // A row that neither mod has words of its own for reads the same in both.
     const fr::SettingInfo* missions = fr::FindSetting("log_missions");

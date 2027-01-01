@@ -95,6 +95,7 @@ Freelancer Essentials has these too.
 - NPCs sick from emetic poison prefer to throw up where you can kill them
   - Adjust how strongly
 - Lose no merces for deaths you didn't cause
+- Walk past an NPC a moment after you bump into them, so they can't trap you in doorways
 - Passers-by interrupt suppliers less often
 - The safehouse's bird's nest coin always appears
 - Fix the Outstanding Service coin never appearing in the safehouse supply crate during the 1st, 3rd, and 4th syndicates

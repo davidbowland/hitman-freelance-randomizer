@@ -78,6 +78,8 @@ struct QolConfig {
     // the labels name every keepable item and key, owned and carried ones too, and are shown even with npc_item_labels
     // off.
     bool probeNpcItemLabelsAll = false;
+    // walk_past_npcs (NpcPass.h): a moment after 47 bumps into an NPC, he can walk through them for about 3 seconds.
+    bool walkPastNpcs = true;
     // arrange_meeting_fix (MeetingWatch.h): while the prestige objective is 135 Arrange Meeting, a meeting the game
     // confirms but never starts is started by firing the phone's Evergreen_Phone_MeetingStarted. On by default.
     bool arrangeMeetingFix = true;

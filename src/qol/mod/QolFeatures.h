@@ -20,6 +20,7 @@
 #include "MeetingWatch.h"
 #include "MeleeHolster.h"
 #include "NpcItemLabels.h"
+#include "NpcPassGate.h"
 #include "PickupNoticeShow.h"
 #include "QolConfig.h"
 #include "ShowdownSelect.h"
@@ -100,6 +101,7 @@ public:
     DeathPenalty m_DeathPenalty;   // no Merces taken for deaths 47 did not cause (waive_death_penalty)
     SupplierSites m_SupplierSites; // the supplier walk and scene life, and the zone (supplier_small_zone)
     SickSpotSteer m_SickSpots;     // poisoned NPCs prefer vomit spots where 47 can kill them (sick_spot_kills)
+    NpcPassGate m_NpcPass;         // 47 can walk past NPCs he bumped into (walk_past_npcs)
 
 private:
     FeatureSteps m_Steps;
