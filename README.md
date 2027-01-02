@@ -99,6 +99,7 @@ Freelancer Essentials has these too.
 - Passers-by interrupt suppliers less often
 - Keys and keycards are legal to use in any disguise
   - Choose whether picking them up is legal too, or keep the normal game's rules
+- Mission details stay on the safehouse screen after you pick a prestige objective
 - The safehouse's bird's nest coin always appears
 - Fix the Outstanding Service coin never appearing in the safehouse supply crate during the 1st, 3rd, and 4th syndicates
 - Your first three catches each safehouse visit are a fish, the fishing line, and the pirate saber
@@ -394,4 +395,4 @@ Freelancer Randomizer is fan-made and not affiliated with or endorsed by IO Inte
 
 Freelancer Randomizer includes code from other projects: `cmake/clang-cl.cmake` comes from [ZHMModSDK](https://github.com/OrfeasZ/ZHMModSDK) (GPL-3.0), and `tests/doctest.h` is [doctest](https://github.com/doctest/doctest) (MIT; see [tests/doctest.LICENSE.txt](tests/doctest.LICENSE.txt)).
 
-Thanks to yuyuyuyuyu4 for suggesting gear slots, and to ult1matumm for suggesting that gear be put away after missions and that the showdown be selected automatically.
+Thanks to yuyuyuyuyu4 for suggesting gear slots, and to ult1matumm for suggesting that gear be put away after missions, that the showdown be selected automatically, and that mission details stay visible after you pick a prestige objective.
