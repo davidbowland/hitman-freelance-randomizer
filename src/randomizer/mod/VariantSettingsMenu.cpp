@@ -120,6 +120,14 @@ void VariantSettingsMenu::BeginFrame() {
 }
 
 void VariantSettingsMenu::DrawLegends(const std::vector<const fr::SettingInfo*>& p_Rows) const {
+    DrawMarkLegends(p_Rows);
+
+    // The map's other chances may not be listed here, so FitVariantChances lowering them wouldn't show.
+    if (std::any_of(p_Rows.begin(), p_Rows.end(), [](const fr::SettingInfo* p_Info) { return ChanceOption(*p_Info); }))
+        WrappedTextAvail("Raising a chance can lower the map's other variants.");
+}
+
+void VariantSettingsMenu::DrawMarkLegends(const std::vector<const fr::SettingInfo*>& p_Rows) const {
     bool s_NotInShowdowns = false;
     std::set<fr::FullAvailability> s_Reasons;
 
@@ -194,7 +202,7 @@ void VariantSettingsMenu::DrawVariantPlaces(SettingsMenu& p_Menu, const std::vec
         s_VariantsOn = fr::SettingBoolOr(*s_Switch, p_Menu.FrameValue(*s_Switch));
 
     ImGui::Spacing();
-    DrawLegends(p_Rows);
+    DrawMarkLegends(p_Rows);
 
     // Once for all the chance rows, not under each.
     if (!s_VariantsOn && s_Switch) {

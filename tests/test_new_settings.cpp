@@ -52,12 +52,12 @@ std::vector<fr::NewSettingGroup> Arranged(const fr::ModSettings& p_Mod, std::str
     return fr::ArrangeNewSettings(p_Mod, fr::StoredNewSettings(p_Mod, p_New));
 }
 
-// "+key" for a new row, "+key?" with its help, "key" for a switch shown for context.
+// The rows' keys, in order; "key?" for one with its help under it.
 std::vector<std::string> RowsText(const fr::NewSettingGroup& p_Group) {
     std::vector<std::string> s_Out;
 
     for (const fr::NewSettingRow& s_Row : p_Group.rows)
-        s_Out.push_back((s_Row.isNew ? "+" : "") + std::string(s_Row.info->key) + (s_Row.showHelp ? "?" : ""));
+        s_Out.push_back(std::string(s_Row.info->key) + (s_Row.showHelp ? "?" : ""));
 
     return s_Out;
 }
@@ -137,20 +137,20 @@ TEST_CASE("new settings: the stored text reads back as the same list") {
 TEST_CASE("new settings: a switch that isn't new is shown above its new row, without help") {
     const auto groups = Arranged(Randomizer(), "door_locks_share_max");
     REQUIRE(groups.size() == 1);
-    CHECK(RowsText(groups[0]) == std::vector<std::string> {"door_locks", "+door_locks_share_max?"});
+    CHECK(RowsText(groups[0]) == std::vector<std::string> {"door_locks", "door_locks_share_max?"});
 
     // Every switch up the chain, the topmost first; once for two rows that share one.
     const auto steps = Arranged(Randomizer(), "footsteps_investigate_chance,footsteps_walk_range");
     REQUIRE(steps.size() == 1);
     CHECK(RowsText(steps[0]) == std::vector<std::string> {"footsteps", "footsteps_investigate",
-                                                          "+footsteps_investigate_chance?", "+footsteps_walk_range?"});
+                                                          "footsteps_investigate_chance?", "footsteps_walk_range?"});
 }
 
 TEST_CASE("new settings: a new row under a new switch leaves its help to the tooltip") {
     const auto groups = Arranged(Randomizer(), "door_locks,door_locks_share_min,door_locks_share_max");
     REQUIRE(groups.size() == 1);
     CHECK(RowsText(groups[0]) ==
-          std::vector<std::string> {"+door_locks?", "+door_locks_share_min", "+door_locks_share_max"});
+          std::vector<std::string> {"door_locks?", "door_locks_share_min", "door_locks_share_max"});
 }
 
 TEST_CASE("new settings: a switch two groups need is shown in the first only") {
@@ -158,12 +158,12 @@ TEST_CASE("new settings: a switch two groups need is shown in the first only") {
     const auto alone = Arranged(Randomizer(), "random_loadout_briefcase_chance");
     REQUIRE(alone.size() == 1);
     CHECK(alone[0].group == &fr::groups::Briefcases);
-    CHECK(RowsText(alone[0]) == std::vector<std::string> {"random_loadout", "+random_loadout_briefcase_chance?"});
+    CHECK(RowsText(alone[0]) == std::vector<std::string> {"random_loadout", "random_loadout_briefcase_chance?"});
 
     const auto both = Arranged(Randomizer(), "random_loadout_lockpick_first,random_loadout_briefcase_chance");
     REQUIRE(both.size() == 2);
-    CHECK(RowsText(both[0]) == std::vector<std::string> {"random_loadout", "+random_loadout_lockpick_first?"});
-    CHECK(RowsText(both[1]) == std::vector<std::string> {"+random_loadout_briefcase_chance?"});
+    CHECK(RowsText(both[0]) == std::vector<std::string> {"random_loadout", "random_loadout_lockpick_first?"});
+    CHECK(RowsText(both[1]) == std::vector<std::string> {"random_loadout_briefcase_chance?"});
 }
 
 TEST_CASE("new settings: each new row is arranged once, under every switch it needs") {
@@ -186,7 +186,7 @@ TEST_CASE("new settings: each new row is arranged once, under every switch it ne
 
                     CHECK(std::find(shown.begin(), shown.end(), row.info->key) == shown.end());
                     shown.push_back(row.info->key);
-                    news += row.isNew ? 1 : 0;
+                    news += row.info == info ? 1 : 0;
                 }
             }
 

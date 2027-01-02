@@ -188,6 +188,9 @@ private:
     // menu (SettingsMenu::SetNew). Those an update added are saved first, so they stay listed until Got it. With the
     // mod off, only the saved ones.
     void InitNewSettings();
+    // Init, after the first LoadConfig: logs an error naming the settings the ini still lacks. InitNewSettings takes a
+    // missing key for a new setting, so LoadConfig must save every default.
+    void CheckDefaultsWritten();
     void LoadConfig();
     // update_channel, written as stable when absent; an unknown value is logged and read as Stable. Both the
     // mod-off start-up and LoadConfig read it.

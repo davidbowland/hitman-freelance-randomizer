@@ -30,8 +30,7 @@ std::string NewSettingsText(const std::vector<const SettingInfo*>& p_New);
 
 struct NewSettingRow {
     const SettingInfo* info;
-    bool isNew;    // false: a switch a new row needs, shown so it can be turned on there
-    bool showHelp; // its help under it: a new row, unless its switch is new too
+    bool showHelp; // its help under it: a new row, unless its switch is new too; never a switch shown for a new row
 };
 
 struct NewSettingGroup {

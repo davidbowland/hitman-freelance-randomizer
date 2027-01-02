@@ -197,6 +197,11 @@ bool SettingsMenu::Guarded() const {
     return m_Guard.Blocked(ImGui::GetTime());
 }
 
+void SettingsMenu::DrawGuarded(const std::function<void()>& p_Draw) {
+    const InputBlock s_Block(Guarded());
+    p_Draw();
+}
+
 void SettingsMenu::Loaded(std::map<std::string, std::string> p_Values) {
     std::lock_guard s_Lock(m_Mutex);
     m_Values = std::move(p_Values);

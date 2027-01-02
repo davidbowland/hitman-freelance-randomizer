@@ -37,6 +37,8 @@ public:
     bool ChoiceDisabled(const fr::SettingInfo& p_Info, std::string_view p_Choice) const override;
 
 private:
+    // The legends of the marks these rows have, in both tabs.
+    void DrawMarkLegends(const std::vector<const fr::SettingInfo*>& p_Rows) const;
     // The map variant chances among p_Rows, under a heading per map.
     void DrawVariantPlaces(SettingsMenu& p_Menu, const std::vector<const fr::SettingInfo*>& p_Rows);
     // A variant chance also lowers the other chances of its map so they add up to 100 % at most (each lowered

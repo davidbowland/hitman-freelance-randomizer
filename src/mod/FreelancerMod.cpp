@@ -133,6 +133,7 @@ void FreelancerMod::Init() {
 
         m_Mod->BeforeConfig();
         LoadConfig();
+        CheckDefaultsWritten();
         // Every mod's checks begin here, whether or not another mod pauses it.
         // Contained: an updater failure must not skip the detours below. Turning check_for_updates on in the menu
         // still starts a check after one.
@@ -209,6 +210,22 @@ void FreelancerMod::InitNewSettings() {
             Log("new settings: {}", s_Text);
 
         m_SettingsMenu.SetNew(std::move(s_New));
+    });
+}
+
+void FreelancerMod::CheckDefaultsWritten() {
+    Contained("settings", "checking the saved defaults", [&] {
+        std::vector<const fr::SettingInfo*> s_Missing;
+
+        for (const fr::SettingInfo* s_Info : fr::BuiltSettings().rows) {
+            if (!HasSetting(kSettings, s_Info->key))
+                s_Missing.push_back(s_Info);
+        }
+
+        if (!s_Missing.empty())
+            LogError("settings: loading the settings saved no default for {}, so each start takes them for new ones "
+                     "(save the default where the mod loads them)",
+                     fr::NewSettingsText(s_Missing));
     });
 }
 
@@ -928,7 +945,8 @@ void FreelancerMod::OnDrawUI(bool p_HasFocus) {
             if (!s_StatusTab && m_Pane == OverlayPane::Status)
                 m_Pane = OverlayPane::Settings;
 
-            const size_t s_New = NewSettingsShown();
+            // Not NewSettingsShown: m_Paused may have changed since s_Paused was read, and the pane would be lost.
+            const size_t s_New = m_SettingsMenu.NewCount();
 
             if (s_New == 0 && m_Pane == OverlayPane::New)
                 m_Pane = OverlayPane::Settings;
@@ -984,7 +1002,8 @@ void FreelancerMod::OnDrawUI(bool p_HasFocus) {
                     DrawStateNotes(s_Snapshot);
                 }
 
-                m_Mod->DrawSettingsNotes();
+                // The notes may have buttons, and Got it or a drop-down may have been where they are.
+                m_SettingsMenu.DrawGuarded([this] { m_Mod->DrawSettingsNotes(); });
 
                 // Every [settings] key, saved at once; used from the next scene load.
                 m_SettingsMenu.Draw(s_Snapshot.enabled);

@@ -36,7 +36,8 @@ public:
     virtual ~SettingsMenuExtension() = default;
     // Once a frame, before any row is drawn.
     virtual void BeginFrame() {}
-    // The legends of the marks (Mark) these rows have.
+    // Under a group's rows in the New tab: the legends of their marks (Mark), and what else the player needs to know
+    // about them.
     virtual void DrawLegends(const std::vector<const fr::SettingInfo*>&) const {}
     // Draws a group's rows itself (such as under headings of their own); false: the menu draws them.
     virtual bool DrawGroupRows(SettingsMenu&, const fr::SettingGroup&,
@@ -91,6 +92,8 @@ public:
     // Render thread: the New tab: the new settings by group, each with the switches it needs. True when Got it is
     // tapped: the caller empties the list. p_Live as Draw's.
     bool DrawNew(bool p_Live);
+    // Render thread: p_Draw's items ignore input while the menu's guard is armed: for what shares the window with it.
+    void DrawGuarded(const std::function<void()>& p_Draw);
     // Render thread: the update switches alone (the General rows that apply at once), for a paused Freelancer
     // Essentials' window. p_Live as Draw's.
     void DrawUpdateRows(bool p_Live);

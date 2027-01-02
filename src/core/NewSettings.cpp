@@ -111,10 +111,10 @@ std::vector<NewSettingGroup> ArrangeNewSettings(const ModSettings& p_Mod,
                         continue;
 
                     s_Context.push_back(*s_It);
-                    s_Shown.rows.push_back({*s_It, false, false});
+                    s_Shown.rows.push_back({*s_It, false});
                 }
 
-                s_Shown.rows.push_back({s_Info, true, s_Above.empty() || !Contains(p_New, s_Above.front())});
+                s_Shown.rows.push_back({s_Info, s_Above.empty() || !Contains(p_New, s_Above.front())});
             }
 
             if (s_Shown.rows.empty())
