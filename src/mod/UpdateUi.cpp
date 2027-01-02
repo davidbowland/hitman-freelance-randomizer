@@ -150,12 +150,14 @@ void FreelancerMod::DrawUpdateNotice() {
             DrawNoticeCard(s_Green, ICON_MD_RESTART_ALT, fmt::format("{} {} has been installed", s_Name, s_Version),
                            "Restart the game to start using it.");
             break;
-        case fr::UpdateNotice::Updated:
+        case fr::UpdateNotice::Updated: {
+            // Read once: the mod may be paused in between, and the count is then 0.
+            const size_t s_New = NewSettingsShown();
             DrawNoticeCard(s_Green, ICON_MD_CHECK_CIRCLE, fmt::format("{} updated to {}", s_Name, s_Version),
                            fmt::format("Press ~ and open {} to see {}.", s_Name,
-                                       NewSettingsShown() > 0 ? fr::NewSettingsCount(NewSettingsShown())
-                                                              : std::string("what's new")));
+                                       s_New > 0 ? fr::NewSettingsCount(s_New) : std::string("what's new")));
             break;
+        }
         case fr::UpdateNotice::Attention:
             DrawNoticeCard(s_Amber, ICON_MD_WARNING, fmt::format("{} update needs your attention", s_Name),
                            fmt::format("Press ~ and open {}.", s_Name));
