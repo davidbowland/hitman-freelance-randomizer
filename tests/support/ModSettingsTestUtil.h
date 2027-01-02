@@ -12,7 +12,6 @@
 #include "RandomizerRows.h"
 #include "RandomizerSettings.h"
 
-#include <algorithm>
 #include <array>
 #include <vector>
 
@@ -40,16 +39,6 @@ inline std::vector<const SettingInfo*> AllRows() {
 // Whether the mod shows the row under the group.
 inline bool ShowsUnder(const ModSettings& p_Mod, const SettingInfo& p_Info, const SettingGroup& p_Group) {
     return &DisplayGroup(p_Mod, p_Info) == &p_Group;
-}
-
-// The section the mod shows the group in; null for a group it never shows.
-inline const SettingSection* SettingSectionOf(const ModSettings& p_Mod, const SettingGroup& p_Group) {
-    for (const SettingSectionLayout& s_Layout : p_Mod.sections) {
-        if (std::find(s_Layout.groups.begin(), s_Layout.groups.end(), &p_Group) != s_Layout.groups.end())
-            return s_Layout.section;
-    }
-
-    return nullptr;
 }
 
 } // namespace fr::test

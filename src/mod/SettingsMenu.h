@@ -5,7 +5,8 @@
 // stands for its section, fr::SettingGroupIsSection, sits right under the
 // heading; a checklist row folds too), with the ini's current value, a tooltip,
 // a reset per section (two taps), and a mark on values changed since the mod
-// last read the ini.
+// last read the ini. The settings an update added (NewSettings.h) are marked
+// there, and a tab of their own (DrawNew) shows them together.
 // A mod's own parts (such as rows under headings of their own) come from its
 // SettingsMenuExtension. Edits are written at once through the writer (the SDK's
 // settings API, which saves the ini); the mod re-reads the ini at the next scene
@@ -13,6 +14,7 @@
 
 #include "Debounce.h"
 #include "ModSettings.h"
+#include "NewSettings.h"
 
 #include <atomic>
 #include <functional>
@@ -26,12 +28,17 @@
 
 class SettingsMenu;
 
-// A mod's parts of the Settings tab, called on the render thread while the menu draws. For Mark and
+// A mod's parts of the Settings and New tabs, called on the render thread while the menu draws. For Mark and
 // ChoiceDisabled, an empty p_Choice asks about the row itself (its label's marks; whether the whole row is
 // disabled).
 class SettingsMenuExtension {
 public:
     virtual ~SettingsMenuExtension() = default;
+    // Once a frame, before any row is drawn.
+    virtual void BeginFrame() {}
+    // Under a group's rows in the New tab: the legends of their marks (Mark), and what else the player needs to know
+    // about them.
+    virtual void DrawLegends(const std::vector<const fr::SettingInfo*>&) const {}
     // Draws a group's rows itself (such as under headings of their own); false: the menu draws them.
     virtual bool DrawGroupRows(SettingsMenu&, const fr::SettingGroup&,
                                const std::vector<const fr::SettingInfo*>& p_Rows) = 0;
@@ -61,8 +68,12 @@ public:
     // a scene load on.
     void Loaded(std::map<std::string, std::string> p_Values);
 
-    // At Init, before the first Draw: the mod's parts of the tab (null: none). Not owned.
+    // At Init, before the first Draw: the mod's parts of the Settings and New tabs (null: none). Not owned.
     void SetExtension(SettingsMenuExtension* p_Extension) { m_Extension = p_Extension; }
+
+    // The settings new to the player, in the mod's order. At Init, before the first Draw; then on the render thread.
+    void SetNew(std::vector<const fr::SettingInfo*> p_New);
+    size_t NewCount() const { return m_New.size(); }
 
     // Game thread: a syndicate was chosen with the changed settings (SettingApplies::NextSyndicate): they wait no
     // longer.
@@ -78,12 +89,19 @@ public:
     // p_Live: the mod reads the ini again at the next scene load (false while
     // the mod is disabled: everything waits for a restart).
     void Draw(bool p_Live); // render thread
+    // What DrawNew drew: the loading note alone, the new settings, or those with Got it tapped.
+    enum class NewTab : uint8_t { Loading, Shown, GotIt };
+    // Render thread: the New tab: the new settings by group, each with the switches it needs. At GotIt the caller
+    // empties the list. p_Live as Draw's.
+    NewTab DrawNew(bool p_Live);
+    // Render thread: p_Draw's items ignore input while the menu's guard is armed: for what shares the window with it.
+    void DrawGuarded(const std::function<void()>& p_Draw);
     // Render thread: the update switches alone (the General rows that apply at once), for a paused Freelancer
     // Essentials' window. p_Live as Draw's.
     void DrawUpdateRows(bool p_Live);
 
-    // Render thread, while Draw runs (for the extension). The text of p_Info this frame (its default when the
-    // ini has none), whether a change to it waits, and Draw's p_Live.
+    // Render thread, while Draw or DrawNew runs (for the extension). The text of p_Info this frame (its default when
+    // the ini has none), whether a change to it waits, and Draw's p_Live.
     std::string FrameValue(const fr::SettingInfo& p_Info) const;
     bool FramePending(const fr::SettingInfo& p_Info) const;
     bool FrameLive() const { return m_FrameLive; }
@@ -104,8 +122,12 @@ public:
     void Commit(const fr::SettingInfo& p_Info, const std::string& p_Text, bool p_Extend = true);
 
 private:
-    // Each Draw's start: this frame's copy of the values, Draw's p_Live, and the guard after a drop-down closed.
+    // The start of Draw, DrawNew and DrawUpdateRows: copies the values for this frame, keeps p_Live, clears the
+    // New-mark and switch-note flags (m_MarkNew, m_NoteSwitchOff), runs the extension's BeginFrame, and arms the guard
+    // after a drop-down closed.
     void BeginFrame(bool p_Live);
+    // When a change is used, and how to see what a setting does.
+    void DrawTimingNote(bool p_Live);
     void DrawSection(const fr::SettingSection& p_Section);
     // p_Heading: under its own folded header (else always open, as Mod enabled is).
     void DrawGroup(const fr::SettingGroup& p_Group, bool p_Heading);
@@ -128,10 +150,18 @@ private:
     std::map<std::string, std::string> m_Values; // the ini's text per key, as last read or written
     std::set<std::string> m_Pending;             // keys written and not yet in effect
 
+    // SetNew's settings, and how DrawNew shows them.
+    std::vector<const fr::SettingInfo*> m_New;
+    std::vector<fr::NewSettingGroup> m_NewGroups;
+    bool m_MarkNew = false; // render thread: the rows being drawn mark the new ones (the Settings tab's only)
+    // Render thread: the row being drawn, disabled because its switch is off, says so under it, as with the extension's
+    // NotesParentOff: a New tab row whose switch is in another group.
+    bool m_NoteSwitchOff = false;
+
     // Render thread only.
     std::map<std::string, std::string> m_FrameValues;   // m_Values, copied each frame
     std::set<std::string> m_FramePending;               // m_Pending, copied each frame
-    bool m_FrameLive = true;                            // Draw's p_Live
+    bool m_FrameLive = true;                            // the p_Live of this frame's draw call
     std::map<std::string, std::string> m_Editing;       // a slider or text being edited (written when released)
     std::set<const fr::SettingGroup*> m_Open;           // the groups unfolded (all start closed)
     const fr::SettingSection* m_ConfirmReset = nullptr; // the section whose reset asks "Yes, reset?" (null: none)
@@ -139,14 +169,16 @@ private:
     // A Deck tap reaches ImGui as two clicks: one accepted per window.
     fr::Debounce m_Tap {fr::kTapDebounceSeconds};
     // Every control ignores input for a while after a drop-down list closes (a choice, or a tap
-    // outside it): the list covered the rows below it. Checked per control as it is drawn, so one
-    // armed earlier in the frame already blocks the rest of it.
+    // outside it): the list covered the rows below it. Also after Got it, when the Settings tab
+    // replaces the New tab under the finger. Checked per control as it is drawn, so one armed
+    // earlier in the frame already blocks the rest of it.
     fr::TapGuard m_Guard {fr::kTapGuardSeconds};
     bool m_ComboOpen = false; // a drop-down was open in the last frame drawn
 
     // A tap on a control counts: not inside the guard's block, and the first of a Deck tap's clicks.
     bool Accept();
-    // After a drop-down list closes: the controls ignore input for kTapGuardSeconds.
+    // After a drop-down list closes, or Got it puts the Settings tab in the New tab's place: the controls ignore input
+    // for kTapGuardSeconds.
     void ArmGuard();
     bool Guarded() const;
 };

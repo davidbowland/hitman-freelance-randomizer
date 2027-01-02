@@ -5,6 +5,7 @@
 #include "Edition.h"
 #include "EditionPeers.h"
 #include "ModLog.h"
+#include "NewSettings.h"
 #include "NoticeCardDraw.h"
 #include "OverlayCallout.h"
 #include "OverlayStyle.h"
@@ -149,10 +150,14 @@ void FreelancerMod::DrawUpdateNotice() {
             DrawNoticeCard(s_Green, ICON_MD_RESTART_ALT, fmt::format("{} {} has been installed", s_Name, s_Version),
                            "Restart the game to start using it.");
             break;
-        case fr::UpdateNotice::Updated:
+        case fr::UpdateNotice::Updated: {
+            // Read once: the mod may be paused in between, and the count is then 0.
+            const size_t s_New = NewTabCount();
             DrawNoticeCard(s_Green, ICON_MD_CHECK_CIRCLE, fmt::format("{} updated to {}", s_Name, s_Version),
-                           fmt::format("Press ~ and open {} to see what's new.", s_Name));
+                           fmt::format("Press ~ and open {} to see {}.", s_Name,
+                                       s_New > 0 ? fr::NewSettingsCount(s_New) : std::string("what's new")));
             break;
+        }
         case fr::UpdateNotice::Attention:
             DrawNoticeCard(s_Amber, ICON_MD_WARNING, fmt::format("{} update needs your attention", s_Name),
                            fmt::format("Press ~ and open {}.", s_Name));
@@ -276,6 +281,9 @@ void FreelancerMod::DrawUpdateSection() {
 
             case fr::UpdateSection::JustUpdated:
                 CalloutHeading(s_Color, ICON_MD_CHECK_CIRCLE, fmt::format("Updated to {}", s_Current), p_Width);
+
+                if (const size_t s_New = NewTabCount(); s_New > 0)
+                    WrappedText(fmt::format("{}: see the New tab.", fr::NewSettingsCount(s_New)), p_Width);
 
                 if (ImGui::TextLink(fmt::format("What's new in {}", s_Current).c_str()) &&
                     m_UpdateDebounce.Accept(ImGui::GetTime()))

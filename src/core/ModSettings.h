@@ -156,6 +156,8 @@ std::string_view SettingHelp(const ModSettings& p_Mod, const SettingInfo& p_Info
 
 // The section's groups that hold at least one of the mod's rows, in order.
 const std::vector<const SettingGroup*>& SettingSectionGroups(const ModSettings& p_Mod, const SettingSection& p_Section);
+// The section the mod shows the group in; null for a group it never shows.
+const SettingSection* SettingSectionOf(const ModSettings& p_Mod, const SettingGroup& p_Group);
 // The mod's rows under the group, in order.
 const std::vector<const SettingInfo*>& SettingGroupRows(const ModSettings& p_Mod, const SettingGroup& p_Group);
 // A sentence or two the tab shows under an opened group's heading, or empty.

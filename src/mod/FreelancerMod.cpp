@@ -12,6 +12,7 @@
 #include "Scene.h"
 #include "SceneOf.h"
 #include "ModSettings.h"
+#include "NewSettings.h"
 #include "WrappedText.h"
 
 #include <Globals.h>
@@ -101,6 +102,7 @@ void FreelancerMod::Init() {
         // first start.
         m_ExistingInstall = HasSetting(kSettings, "enabled");
         m_Config.enabled = LoadBool("enabled", true);
+        InitNewSettings();
 
         if (!m_Config.enabled) {
             // The updater runs while the mod is off, so a player who turned off a broken version still gets the fix.
@@ -131,6 +133,7 @@ void FreelancerMod::Init() {
 
         m_Mod->BeforeConfig();
         LoadConfig();
+        CheckDefaultsWritten();
         // Every mod's checks begin here, whether or not another mod pauses it.
         // Contained: an updater failure must not skip the detours below. Turning check_for_updates on in the menu
         // still starts a check after one.
@@ -183,6 +186,51 @@ void FreelancerMod::OnEngineInitialized() {
     const ZMemberDelegate<FreelancerMod, void(const SGameUpdateEvent&)> s_Delegate(this, &FreelancerMod::OnFrameUpdate);
     Globals::GameLoopManager->RegisterFrameUpdate(s_Delegate, 1, EUpdateMode::eUpdatePlayMode);
     m_FrameUpdateRegistered = true;
+}
+
+void FreelancerMod::InitNewSettings() {
+    // On its own: after a failure the list is still made.
+    if (m_Config.enabled)
+        Contained("settings", "saving the defaults an earlier version didn't", [&] { m_Mod->SaveUnsavedDefaults(); });
+
+    // The menu gets the list last, so after a failure this session has none.
+    Contained("settings", "listing the new settings", [&] {
+        const std::string s_Stored = HasSetting(kUpdates, kNewSettingsKey)
+                                         ? std::string(GetSetting(kUpdates, kNewSettingsKey, "").ToStringView())
+                                         : std::string();
+        // With the mod off the config isn't loaded, so a missing key may have been missing for many starts: those
+        // count at the first start with the mod on.
+        std::vector<const fr::SettingInfo*> s_New =
+            m_Config.enabled ? fr::FindNewSettings(
+                                   fr::BuiltSettings(), m_ExistingInstall,
+                                   [this](std::string_view p_Key) { return HasSetting(kSettings, p_Key); }, s_Stored)
+                             : fr::StoredNewSettings(fr::BuiltSettings(), s_Stored);
+        const std::string s_Text = fr::NewSettingsText(s_New);
+
+        if (m_Config.enabled && s_Text != s_Stored)
+            SetSetting(kUpdates, kNewSettingsKey, s_Text);
+
+        if (!s_New.empty())
+            Log("new settings: {}", s_Text);
+
+        m_SettingsMenu.SetNew(std::move(s_New));
+    });
+}
+
+void FreelancerMod::CheckDefaultsWritten() {
+    Contained("settings", "checking the saved defaults", [&] {
+        std::vector<const fr::SettingInfo*> s_Missing;
+
+        for (const fr::SettingInfo* s_Info : fr::BuiltSettings().rows) {
+            if (!HasSetting(kSettings, s_Info->key))
+                s_Missing.push_back(s_Info);
+        }
+
+        if (!s_Missing.empty())
+            LogError("settings: loading the settings saved no default for {} (save the default where the mod loads "
+                     "them; any but an Advanced one counts as new at each start)",
+                     fr::NewSettingsText(s_Missing));
+    });
 }
 
 // The SDK keeps plugin settings in SettingsFile() (Retail/mods/freelancerrandomizer.ini in the Randomizer).
@@ -807,6 +855,48 @@ void FreelancerMod::DrawModOffNote() {
                                  SettingsFile()));
 }
 
+void FreelancerMod::DrawStateNotes(const OverlaySnapshot& p_Snapshot) {
+    if (!p_Snapshot.enabled) {
+        DrawModOffNote();
+        ImGui::Separator();
+    }
+    else if (p_Snapshot.stageNotReached) {
+        WrappedTextAvail(m_Mod->StageNotReachedText());
+        ImGui::Separator();
+    }
+}
+
+void FreelancerMod::DrawNewPane(const OverlaySnapshot& p_Snapshot) {
+    if (!m_Mod->HasStatusTab())
+        DrawStateNotes(p_Snapshot);
+
+    const SettingsMenu::NewTab s_Drawn = m_SettingsMenu.DrawNew(p_Snapshot.enabled);
+
+    if (s_Drawn == SettingsMenu::NewTab::Loading)
+        return;
+
+    if (s_Drawn == SettingsMenu::NewTab::Shown) {
+        if (m_NewTabShown)
+            return;
+
+        // Before the save: one that fails isn't tried again every frame. The menu keeps its list for this session.
+        m_NewTabShown = true;
+        Contained("settings", "saving that the new settings were shown", [&] {
+            SetSetting(kUpdates, kNewSettingsKey, "");
+            Log("new settings: shown; not listed again after this session");
+        });
+        return;
+    }
+
+    // Before the save: the tab goes away for this session even if that fails.
+    m_SettingsMenu.SetNew({});
+    m_Pane = OverlayPane::Settings;
+    Contained("settings", "saving that the new settings were seen", [&] {
+        SetSetting(kUpdates, kNewSettingsKey, "");
+        Log("new settings: cleared (Got it)");
+    });
+}
+
 void FreelancerMod::DrawPausedPane(const OverlaySnapshot& p_Snapshot) {
     m_Mod->DrawPausedNote();
 
@@ -851,6 +941,12 @@ void FreelancerMod::OnDrawUI(bool p_HasFocus) {
 
     // Touch: drag the body to scroll, a wide scrollbar (see TouchScroll).
     if (m_Window.Begin(WindowTitle(), &m_ShowWindow)) {
+        // Decided at the first draw, also while paused: the tabs may come back.
+        if (!m_WindowDrawn && m_SettingsMenu.NewCount() > 0)
+            m_Pane = OverlayPane::New;
+
+        m_WindowDrawn = true;
+
         // Above the tabs: the notices send the player here, whichever tab is open. Nothing when there's no news. The
         // mod's own above the update box.
         m_Mod->DrawWindowTop();
@@ -868,7 +964,21 @@ void FreelancerMod::OnDrawUI(bool p_HasFocus) {
             if (!s_StatusTab && m_Pane == OverlayPane::Status)
                 m_Pane = OverlayPane::Settings;
 
+            // Not NewTabCount: m_Paused may have changed since s_Paused was read, and the pane would be lost.
+            const size_t s_New = m_SettingsMenu.NewCount();
+
+            if (s_New == 0 && m_Pane == OverlayPane::New)
+                m_Pane = OverlayPane::Settings;
+
             // Touch-safe tabs (see OverlayTab).
+            if (s_New > 0) {
+                if (OverlayTab(fmt::format(ICON_MD_NEW_RELEASES " New ({})###fr-tab-new", s_New).c_str(),
+                               m_Pane == OverlayPane::New))
+                    m_Pane = OverlayPane::New;
+
+                ImGui::SameLine();
+            }
+
             if (s_StatusTab) {
                 if (OverlayTab(ICON_MD_INFO_OUTLINE " Status", m_Pane == OverlayPane::Status))
                     m_Pane = OverlayPane::Status;
@@ -889,6 +999,9 @@ void FreelancerMod::OnDrawUI(bool p_HasFocus) {
             if (m_Pane == OverlayPane::Report) {
                 DrawReportTab(s_Snapshot);
             }
+            else if (m_Pane == OverlayPane::New) {
+                DrawNewPane(s_Snapshot);
+            }
             else if (m_Pane == OverlayPane::Status && s_StatusTab) {
                 DrawDisclaimer();
 
@@ -905,18 +1018,13 @@ void FreelancerMod::OnDrawUI(bool p_HasFocus) {
                 // would show) head this one. The mod's notes follow.
                 if (!s_StatusTab) {
                     DrawDisclaimer();
-
-                    if (!s_Snapshot.enabled) {
-                        DrawModOffNote();
-                        ImGui::Separator();
-                    }
-                    else if (s_Snapshot.stageNotReached) {
-                        WrappedTextAvail(m_Mod->StageNotReachedText());
-                        ImGui::Separator();
-                    }
+                    DrawStateNotes(s_Snapshot);
                 }
 
-                m_Mod->DrawSettingsNotes();
+                // The notes may have buttons, which the rest of a tap on Got it, or on a drop-down's choice, could hit.
+                // Not covered in its first frame: a drop-down closed by a tap outside it, which the menu sees only
+                // when it draws, after the notes.
+                m_SettingsMenu.DrawGuarded([this] { m_Mod->DrawSettingsNotes(); });
 
                 // Every [settings] key, saved at once; used from the next scene load.
                 m_SettingsMenu.Draw(s_Snapshot.enabled);

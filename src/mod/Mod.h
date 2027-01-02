@@ -64,6 +64,9 @@ public:
     // The mod is off, so it won't see what this session changes: marks its stored records of the game's state as old.
     // After the "disabled" log line, which its own lines follow.
     virtual void MarkStoredStateStale() {}
+    // The mod is on: before the new settings are listed (FreelancerMod::InitNewSettings), which takes a key missing from
+    // the ini for a setting the player never had. Saves the defaults an earlier version used without saving them.
+    virtual void SaveUnsavedDefaults() {}
     // The mod is on: before LoadConfig, which writes every missing key's default.
     virtual void BeforeConfig() {}
     // Every setting but the updater's, at start-up and after a change in the menu. The mod reads its log switches here
@@ -166,8 +169,8 @@ public:
 
     // --- The overlay (render thread) ---
 
-    // The window's first tab is a Status tab, with the disclaimer and the mod-off note. Without one those head the
-    // Settings tab.
+    // The window has a Status tab, first except for the New tab, with the disclaimer and the mod-off note. Without one
+    // those head the Settings tab, and the mod-off note heads the New tab too.
     virtual bool HasStatusTab() const { return false; }
     // The Status tab below the disclaimer, while the mod is on. p_Core: the window's copy of FreelancerMod's snapshot.
     virtual void DrawStatusTab(const ModOverlaySnapshot& p_Core) { (void)p_Core; }

@@ -1,6 +1,7 @@
 #include "SettingsMenu.h"
 
 #include "Edition.h"
+#include "OverlayCallout.h"
 #include "OverlayStyle.h"
 #include "TextFit.h"
 #include "TouchScroll.h"
@@ -20,6 +21,8 @@ namespace {
 constexpr const ImVec4& kPendingColor = kNotableColor;
 // A widget takes this share of the row; its label follows it.
 constexpr float kWidgetShare = 0.42f;
+// After a new setting's help mark, in the Settings tab.
+constexpr const char* kNewMark = "New";
 
 // Decimals a number's slider shows: enough for its step.
 int Decimals(const fr::SettingInfo& p_Info) {
@@ -115,6 +118,13 @@ std::string ValueIn(const std::map<std::string, std::string>& p_Values, const fr
     return s_It != p_Values.end() ? s_It->second : std::string(p_Info.def);
 }
 
+// Whether the row is drawn indented under its switch: the group has both.
+bool UnderItsSwitch(const fr::SettingInfo& p_Info, const fr::SettingGroup& p_Group) {
+    const std::string_view s_Key = fr::SettingParent(fr::BuiltSettings(), p_Info);
+    const fr::SettingInfo* s_Parent = s_Key.empty() ? nullptr : fr::FindSetting(s_Key);
+    return s_Parent && &fr::DisplayGroup(fr::BuiltSettings(), *s_Parent) == &p_Group;
+}
+
 // Why a row is disabled while its switch is off; empty for no switch.
 std::string OnlyWithNote(const fr::SettingInfo& p_Info) {
     const std::string_view s_Key = fr::SettingParent(fr::BuiltSettings(), p_Info);
@@ -187,6 +197,11 @@ bool SettingsMenu::Guarded() const {
     return m_Guard.Blocked(ImGui::GetTime());
 }
 
+void SettingsMenu::DrawGuarded(const std::function<void()>& p_Draw) {
+    const InputBlock s_Block(Guarded());
+    p_Draw();
+}
+
 void SettingsMenu::Loaded(std::map<std::string, std::string> p_Values) {
     std::lock_guard s_Lock(m_Mutex);
     m_Values = std::move(p_Values);
@@ -196,6 +211,11 @@ void SettingsMenu::Loaded(std::map<std::string, std::string> p_Values) {
         const fr::SettingInfo* s_Info = fr::FindSetting(p_Key);
         return !s_Info || s_Info->applies == fr::SettingApplies::NextLoad;
     });
+}
+
+void SettingsMenu::SetNew(std::vector<const fr::SettingInfo*> p_New) {
+    m_New = std::move(p_New);
+    m_NewGroups = fr::ArrangeNewSettings(fr::BuiltSettings(), m_New);
 }
 
 void SettingsMenu::SyndicateChosen() {
@@ -250,6 +270,11 @@ void SettingsMenu::BeginFrame(bool p_Live) {
     }
 
     m_FrameLive = p_Live;
+    m_MarkNew = false;
+    m_NoteSwitchOff = false;
+
+    if (m_Extension)
+        m_Extension->BeginFrame();
 
     // A drop-down open in the last frame and closed now (by a choice, or by a tap outside it, which
     // ImGui handles at the end of that frame): guard the rows before any is drawn, so the rest of
@@ -281,16 +306,7 @@ void SettingsMenu::DrawUpdateRows(bool p_Live) {
     ImGui::PopID();
 }
 
-void SettingsMenu::Draw(bool p_Live) {
-    BeginFrame(p_Live);
-    const std::map<std::string, std::string>& s_Values = m_FrameValues;
-    const std::set<std::string>& s_Pending = m_FramePending;
-
-    if (s_Values.empty()) {
-        WrappedTextAvail("Settings are still loading.");
-        return;
-    }
-
+void SettingsMenu::DrawTimingNote(bool p_Live) {
     const fr::ModSettings& s_Mod = fr::BuiltSettings();
 
     if (p_Live) {
@@ -311,7 +327,86 @@ void SettingsMenu::Draw(bool p_Live) {
         WrappedTextAvail("The mod is off: changes save now and take effect after you restart the game, except the "
                          "update switches, which apply at once.");
     }
+}
 
+SettingsMenu::NewTab SettingsMenu::DrawNew(bool p_Live) {
+    BeginFrame(p_Live);
+
+    if (m_FrameValues.empty()) {
+        WrappedTextAvail("Settings are still loading.");
+        return NewTab::Loading;
+    }
+
+    ImGui::PushID("settings-new");
+    WrappedTextAvail("New since you last updated. Change them here or in the Settings tab.");
+    bool s_GotIt = false;
+    {
+        const InputBlock s_Block(Guarded());
+        s_GotIt = ImGui::Button(ICON_MD_CHECK " Got it") && Accept();
+    }
+
+    // The Settings tab replaces this one under the finger.
+    if (s_GotIt)
+        ArmGuard();
+
+    WrappedTextDisabled("Hides this tab and the New marks. Otherwise they're gone the next time you start the game.",
+                        ImGui::GetContentRegionAvail().x);
+    ImGui::Spacing();
+    DrawTimingNote(p_Live);
+
+    for (const fr::NewSettingGroup& s_Group : m_NewGroups) {
+        ImGui::Spacing();
+        ImGui::SeparatorText(s_Group.heading.c_str());
+        ImGui::PushID(s_Group.group);
+        std::vector<const fr::SettingInfo*> s_Rows;
+
+        for (const fr::NewSettingRow& s_Row : s_Group.rows) {
+            // Its switch isn't above it in this group: while that is off, the row says so in words.
+            const std::string_view s_Switch = fr::SettingParent(fr::BuiltSettings(), *s_Row.info);
+            m_NoteSwitchOff = std::none_of(s_Rows.begin(), s_Rows.end(),
+                                           [&](const fr::SettingInfo* p_Above) { return p_Above->key == s_Switch; });
+            s_Rows.push_back(s_Row.info);
+            DrawRows(*s_Group.group, {s_Row.info});
+
+            if (!s_Row.showHelp)
+                continue;
+
+            // Indented as its row is.
+            const bool s_Indent = UnderItsSwitch(*s_Row.info, *s_Group.group);
+
+            if (s_Indent)
+                ImGui::Indent();
+
+            WrappedTextDisabled(fr::SettingHelp(fr::BuiltSettings(), *s_Row.info), ImGui::GetContentRegionAvail().x);
+
+            if (s_Indent)
+                ImGui::Unindent();
+        }
+
+        if (m_Extension)
+            m_Extension->DrawLegends(s_Rows);
+
+        ImGui::PopID();
+    }
+
+    ImGui::PopID();
+    return s_GotIt ? NewTab::GotIt : NewTab::Shown;
+}
+
+void SettingsMenu::Draw(bool p_Live) {
+    BeginFrame(p_Live);
+    m_MarkNew = true;
+    const std::map<std::string, std::string>& s_Values = m_FrameValues;
+    const std::set<std::string>& s_Pending = m_FramePending;
+
+    if (s_Values.empty()) {
+        WrappedTextAvail("Settings are still loading.");
+        return;
+    }
+
+    const fr::ModSettings& s_Mod = fr::BuiltSettings();
+
+    DrawTimingNote(p_Live);
     WrappedTextAvail(fmt::format("You're running {} {}.", fr::EditionOf(fr::BuiltEdition()).displayName, FR_VERSION),
                      &ImGui::GetStyle().Colors[ImGuiCol_TextDisabled]);
 
@@ -474,7 +569,11 @@ void SettingsMenu::DrawGroup(const fr::SettingGroup& p_Group, bool p_Heading) {
 
     if (p_Heading) {
         // A group's fold-out: a framed, full-width tap target.
-        const std::string s_Label = fmt::format("{0}###settings-group-{0}", p_Group.name);
+        const auto s_New = std::count_if(s_Rows.begin(), s_Rows.end(), [this](const fr::SettingInfo* p_Info) {
+            return std::find(m_New.begin(), m_New.end(), p_Info) != m_New.end();
+        });
+        const std::string s_Label = fmt::format("{0}{1}###settings-group-{0}", p_Group.name,
+                                                s_New > 0 ? fmt::format(" ({} new)", s_New) : std::string());
         const bool s_WasOpen = m_Open.contains(&p_Group);
         bool s_Now = false;
         {
@@ -529,7 +628,7 @@ void SettingsMenu::DrawRows(const fr::SettingGroup& p_Group, const std::vector<c
 
         // Indented under its switch when the switch shows in this group.
         DrawRow(*s_Info, FrameValue(*s_Info), FramePending(*s_Info), s_ParentOn, m_FrameLive,
-                s_Parent && &fr::DisplayGroup(fr::BuiltSettings(), *s_Parent) == &p_Group, {}, s_Locked);
+                UnderItsSwitch(*s_Info, p_Group), {}, s_Locked);
     }
 }
 
@@ -594,8 +693,10 @@ void SettingsMenu::DrawRow(const fr::SettingInfo& p_Info, const std::string& p_V
     const std::string s_PendingText =
         fmt::format("{} {}", s_Applies == fr::SettingApplies::Restart ? ICON_MD_RESTART_ALT : ICON_MD_SCHEDULE,
                     fr::SettingTimingWordsOf(fr::BuiltSettings(), s_Applies).mark);
-    // The marks after the label on its line: the help mark and, for a saved change, its mark.
+    const bool s_New = m_MarkNew && std::find(m_New.begin(), m_New.end(), &p_Info) != m_New.end();
+    // The marks after the label on its line: the help mark and, for a new setting or a saved change, its mark.
     const float s_Marks = s_Style.ItemSpacing.x + ImGui::CalcTextSize(ICON_MD_HELP_OUTLINE).x +
+                          (s_New ? s_Style.ItemSpacing.x + ImGui::CalcTextSize(kNewMark).x : 0.0f) +
                           (p_Pending ? s_Style.ItemSpacing.x + ImGui::CalcTextSize(s_PendingText.c_str()).x : 0.0f);
     const float s_Width = std::max(120.0f, ImGui::GetContentRegionAvail().x * kWidgetShare);
     const std::vector<fr::SettingListOption> s_Options = fr::SettingListOptions(fr::BuiltSettings(), p_Info);
@@ -809,6 +910,11 @@ void SettingsMenu::DrawRow(const fr::SettingInfo& p_Info, const std::string& p_V
     if (ImGui::IsItemHovered())
         Tooltip(p_Info, p_Live, s_ShortenedChoice);
 
+    if (s_New) {
+        ImGui::SameLine();
+        ImGui::TextColored(kGoodColor, "%s", kNewMark);
+    }
+
     if (p_Pending) {
         ImGui::SameLine();
         ImGui::TextColored(kPendingColor, "%s", s_PendingText.c_str());
@@ -825,7 +931,7 @@ void SettingsMenu::DrawRow(const fr::SettingInfo& p_Info, const std::string& p_V
 
     if (s_RowLock)
         WrappedTextDisabled(*s_RowLock, ImGui::GetContentRegionAvail().x);
-    else if (!p_ParentOn && m_Extension && m_Extension->NotesParentOff())
+    else if (!p_ParentOn && (m_NoteSwitchOff || (m_Extension && m_Extension->NotesParentOff())))
         WrappedTextDisabled(OnlyWithNote(p_Info), ImGui::GetContentRegionAvail().x);
 
     if (!s_Options.empty() && m_ListOpen[s_Key])

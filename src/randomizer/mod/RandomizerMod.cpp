@@ -890,6 +890,14 @@ void RandomizerMod::OnModOff() {
     }
 }
 
+void RandomizerMod::SaveUnsavedDefaults() {
+    // 1.4.5 brought both settings, but at first only the chance's default was saved. An ini with the chance alone is
+    // from a player who has had the list too, so it isn't new. With neither, both are.
+    if (m_Core.HasSetting(kSettings, "random_loadout_briefcase_chance") &&
+        !m_Core.HasSetting(kSettings, "random_loadout_briefcase_exclude"))
+        m_Core.SetSetting(kSettings, "random_loadout_briefcase_exclude", "");
+}
+
 void RandomizerMod::BeforeConfig() {
     Contained("migration", "the footsteps' own switch", [&] { KeepFootstepsOff(); });
 }
@@ -1503,13 +1511,15 @@ void RandomizerMod::DrawNotices() {
                    "Press ~ and open Freelancer Randomizer to read more.");
 }
 
-// The migration notice at the window's top while it is unseen, until "Got it".
+// The migration notice at the window's top while it is unseen: one that says settings were copied for the session that
+// first shows it, one about a problem until it is over, either until "Got it".
 void RandomizerMod::DrawWindowTop() {
     // Off this session: no copy notice (an unseen one shows again in a session where the Randomizer is on).
     if (!m_SessionOn.load())
         return;
 
-    const fr::MigrationNoticeState s_State = ReadMigrationNotice();
+    bool s_Shown = false;
+    const fr::MigrationNoticeState s_State = ReadMigrationNotice(&s_Shown);
 
     if (s_State.notice == fr::MigrationNotice::None || s_State.seen)
         return;
@@ -1522,25 +1532,38 @@ void RandomizerMod::DrawWindowTop() {
         WrappedText(s_Text.body, p_Width);
 
         if (ImGui::Button(ICON_MD_CHECK " Got it") && m_GotItDebounce.Accept(ImGui::GetTime())) {
-            Contained("migration", "saving the notice as seen", [&] {
-                std::lock_guard s_Write(m_NoticeWriteMutex);
-                {
-                    std::lock_guard s_Lock(m_NoticeMutex);
-
-                    // The migration posted another since this was drawn: that one hasn't been seen.
-                    if (m_Notice != s_State)
-                        return;
-
-                    m_Notice.seen = true;
-                }
-                m_Core.SetSettingBool(kMigration, "notice_seen", true);
-                Log("migration: notice \"{}\" seen (Got it)", fr::MigrationNoticeKey(s_State.notice));
-            });
+            SaveNoticeSeen(s_State, true);
             m_MigrationCard.Hide();
         }
     });
     ImGui::PopID();
     ImGui::Separator();
+
+    const bool s_Copied =
+        s_State.notice == fr::MigrationNotice::Copied || s_State.notice == fr::MigrationNotice::CopiedSmall;
+
+    // After a tap on Got it above, this changes nothing: m_Notice is seen by now.
+    if (s_Copied && !s_Shown)
+        SaveNoticeSeen(s_State, false);
+}
+
+void RandomizerMod::SaveNoticeSeen(const fr::MigrationNoticeState& p_Drawn, bool p_GotIt) {
+    Contained("migration", "saving the notice as seen", [&] {
+        std::lock_guard s_Write(m_NoticeWriteMutex);
+        {
+            std::lock_guard s_Lock(m_NoticeMutex);
+
+            // The migration posted another since this was drawn: that one hasn't been seen.
+            if (m_Notice != p_Drawn)
+                return;
+
+            // Before the save: one that fails isn't tried again every frame.
+            (p_GotIt ? m_Notice.seen : m_NoticeShown) = true;
+        }
+        m_Core.SetSettingBool(kMigration, "notice_seen", true);
+        Log("migration: notice \"{}\" {}", fr::MigrationNoticeKey(p_Drawn.notice),
+            p_GotIt ? "seen (Got it)" : "shown; not shown again after this session");
+    });
 }
 
 bool RandomizerMod::WantsNoticeCard() {
@@ -1560,9 +1583,11 @@ void RandomizerMod::PickMigrationCard() {
 
     // Once per session, at the first safehouse visit.
     m_MigrationCardPicked = true;
-    const fr::MigrationNoticeState s_State = ReadMigrationNotice();
+    bool s_Shown = false;
+    const fr::MigrationNoticeState s_State = ReadMigrationNotice(&s_Shown);
 
-    if (s_State.notice == fr::MigrationNotice::None || s_State.seen)
+    // The card only points to the window: none for a notice the window already showed.
+    if (s_State.notice == fr::MigrationNotice::None || s_State.seen || s_Shown)
         return;
 
     m_MigrationCard.Post();
@@ -1584,8 +1609,12 @@ void RandomizerMod::LoadMigrationNotice() {
     m_Notice = s_State;
 }
 
-fr::MigrationNoticeState RandomizerMod::ReadMigrationNotice() {
+fr::MigrationNoticeState RandomizerMod::ReadMigrationNotice(bool* p_Shown) {
     std::lock_guard s_Lock(m_NoticeMutex);
+
+    if (p_Shown)
+        *p_Shown = m_NoticeShown;
+
     return m_Notice;
 }
 
@@ -1624,6 +1653,10 @@ void RandomizerMod::SettleNotice(StartRun& p_Run) {
         s_After = fr::NextMigrationNotice(m_Notice, p_Run.results);
         s_Changed = s_After != m_Notice;
         m_Notice = s_After;
+
+        // The write below stores it as not seen again.
+        if (s_Post || s_Changed)
+            m_NoticeShown = false;
     }
 
     if (s_Post || s_Changed)
@@ -2426,6 +2459,9 @@ void RandomizerMod::LoadRandomLoadoutConfig() {
     const double s_BriefcaseChance =
         m_Core.LoadPercent("random_loadout_briefcase_chance", fr::RandomizerConfig {}.randomLoadoutBriefcaseChance);
     m_RandomizerConfig.randomLoadoutBriefcaseChance = s_BriefcaseChance;
+
+    if (!m_Core.HasSetting(kSettings, "random_loadout_briefcase_exclude"))
+        m_Core.SetSetting(kSettings, "random_loadout_briefcase_exclude", "");
 
     const ZString s_BriefcaseExclude = m_Core.GetSetting(kSettings, "random_loadout_briefcase_exclude", "");
     std::vector<std::string> s_BadBriefcases;

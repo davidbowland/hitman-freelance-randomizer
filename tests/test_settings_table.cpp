@@ -24,7 +24,6 @@
 
 using fr::test::AllRows;
 using fr::test::kEditions;
-using fr::test::SettingSectionOf;
 using fr::test::SettingsOf;
 using fr::test::ShowsUnder;
 
