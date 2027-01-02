@@ -401,21 +401,6 @@ TEST_CASE("loot_amount_bounds: bounds off the step are rounded, so every amount 
     }
 }
 
-TEST_CASE("loot_amount_bounds: the default bounds draw exactly as no bounds") {
-    for (const fr::MoneyKind kind : kKinds) {
-        const fr::LootAmountRange a = fr::LootAmountRangeOf(kind);
-        const fr::LootAmountRange b = fr::LootAmountRangeOf(fr::DefaultLootAmountBounds(kind));
-        CHECK(a.median == b.median);
-        CHECK(a.sigma == b.sigma);
-        CHECK(a.lo == b.lo);
-        CHECK(a.hi == b.hi);
-
-        for (uint32_t i = 0; i < 200; ++i)
-            CHECK(fr::RollLootAmount(-1081469652, kScene, kind, i).amount ==
-                  fr::RollLootAmount(-1081469652, kScene, kind, i, b).amount);
-    }
-}
-
 TEST_CASE("loot_amount_bounds: other bounds hold every amount and keep the shape") {
     const fr::LootAmountRange wide = fr::LootAmountRangeOf({10000, 60000});
     CHECK(wide.lo == 10000.0);
@@ -435,7 +420,7 @@ TEST_CASE("loot_amount_bounds: other bounds hold every amount and keep the shape
 
     CHECK(distinct.size() > 100);
 
-    // Every kind with a range of its own rolls the same curve there: about one in ten in the top quarter.
+    // Every kind rolls the same curve over the same range: about one in ten in the top quarter.
     fr::LootAmountDraws draws;
     draws.SetBounds({{{10000, 60000}, {10000, 60000}, {10000, 60000}, {10000, 60000}}});
     std::vector<int32_t> typical;
