@@ -89,9 +89,10 @@ EssentialsMod::EssentialsMod(FreelancerMod& p_Core) : m_Core(p_Core), m_Qol(p_Co
         &m_Qol.m_GearReturn,      &m_Qol.m_FreeItems,
         &m_Qol.m_GearSlots,       &m_Qol.m_Coin,
         &m_Qol.m_CrateCoin,       &m_Qol.m_Fishing,
-        &m_Qol.m_ShowdownSelect,  &m_Qol.m_Meeting,
-        &m_Qol.m_DeathPenalty,    &m_Qol.m_SuspectMarks,
-        &m_Qol.m_NpcPass,         &m_Qol.m_KeyLegal,
+        &m_Qol.m_ShowdownSelect,  &m_Qol.m_MissionDetails,
+        &m_Qol.m_Meeting,         &m_Qol.m_DeathPenalty,
+        &m_Qol.m_SuspectMarks,    &m_Qol.m_NpcPass,
+        &m_Qol.m_KeyLegal,
     };
     m_Lists.clear = {
         &m_Qol.m_SickSpots,    &m_Qol.m_LegalSniper,    &m_Qol.m_MeleeBriefcase, &m_Qol.m_SupplierSites,

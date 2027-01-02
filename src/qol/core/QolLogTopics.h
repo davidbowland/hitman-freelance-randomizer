@@ -21,7 +21,8 @@ inline constinit LogTopic Weapons {"log_weapons"};
 inline constinit LogTopic PrestigeCards {"log_prestige_cards"};
 // Payouts and loot amounts set, loot paid, merces gains, read faults, death penalties.
 inline constinit LogTopic Money {"log_money"};
-// The bird's nest coin, the supply crate's coin, the fishing script, gear slots and the showdown selection.
+// The mission details kept on the safehouse's screen, the bird's nest coin, the supply crate's coin, the fishing
+// script, gear slots and the showdown selection.
 inline constinit LogTopic Safehouse {"log_safehouse"};
 
 } // namespace topics

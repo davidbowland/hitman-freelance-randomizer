@@ -599,6 +599,7 @@ void RandomizerMod::ListStages() {
         &m_Qol.m_CrateCoin,
         &m_Qol.m_Fishing,
         &m_Qol.m_ShowdownSelect,
+        &m_Qol.m_MissionDetails,
         m_Steps.OnStage([this](ZEntitySceneContext* p_Context, Stage p_Stage) {
             m_Investigations.OnLoadingStage(p_Stage, p_Context, m_Core.IsMission(), m_SceneSeed);
         }),
