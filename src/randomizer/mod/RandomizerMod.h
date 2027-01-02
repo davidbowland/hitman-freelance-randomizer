@@ -325,7 +325,7 @@ private:
     fr::PrestigeMemory ReadPrestigeMemory();
     void SavePrestigeMemory(const fr::PrestigeMemory& p_Memory);
     void LoadPayoutConfig();
-    void LoadLootBounds(fr::MoneyKind p_Kind, int32_t p_Min, int32_t p_Max);
+    void LoadLootBounds(fr::MoneyKind p_Kind);
     // Clears a never-pick list that leaves too few to pick from (fr::SettingListMustClear), p_Ids and the ini both,
     // so the player excludes again from a full list. The caller updates the Settings tab: a config load republishes
     // it, ReloadClientReqs writes the cleared list to it.
