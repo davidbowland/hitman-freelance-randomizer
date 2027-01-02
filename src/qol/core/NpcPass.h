@@ -32,7 +32,7 @@ inline constexpr double kPassHeight = 1.0;
 
 // Game seconds.
 inline constexpr double kPassTouchedSeconds = 0.3;
-inline constexpr double kPassSeconds = 3.0;
+inline constexpr double kPassSeconds = 2.0;
 // An open gate stays open this long while 47 or the NPCs can't be read: one bad frame must not push him out of someone.
 inline constexpr double kPassUnreadSeconds = 0.25;
 

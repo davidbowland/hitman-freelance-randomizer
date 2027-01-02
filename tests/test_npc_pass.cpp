@@ -109,7 +109,7 @@ TEST_CASE("npc pass: an NPC who steps back at once may still be passed a moment 
     CHECK(d.open);
 }
 
-TEST_CASE("npc pass: within the 3 seconds 47 can come back without a new bump, and after them he can't") {
+TEST_CASE("npc pass: within the 2 seconds 47 can come back without a new bump, and after them he can't") {
     Doorway d;
     d.Bump(kAnn);
 
@@ -237,20 +237,20 @@ TEST_CASE("npc pass: time goes on while the game can't be read") {
     d.pass.Wait(0.3);
     CHECK(d.Frame());
 
-    // So do the 3 seconds.
+    // So do the 2 seconds.
     d.Put(kAnn, 0.9f);
-    d.pass.Wait(3.0);
+    d.pass.Wait(2.0);
     CHECK_FALSE(d.Frame());
 }
 
-TEST_CASE("npc pass: one long frame after a bump still leaves 47 the 3 seconds") {
+TEST_CASE("npc pass: one long frame after a bump still leaves 47 the 2 seconds") {
     Doorway d;
     d.Put(kAnn, 0.7f);
     d.Frame();
 
     d.Put(kAnn, 0.95f);
     CHECK(d.Frame(5.0));
-    CHECK(d.Play(2.9).always);
+    CHECK(d.Play(1.9).always);
     d.Play(0.2);
     CHECK_FALSE(d.open);
 }

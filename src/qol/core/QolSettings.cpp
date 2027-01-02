@@ -113,7 +113,7 @@ constexpr std::array kRows = {
         "still cost merces, and so do deaths in a crowd.",
         T::Bool, "true", 0, 0, 0, false, {}, {}, {}, {}},
     SettingInfo {"walk_past_npcs", &groups::MissionsObjectives, "Walk through NPCs after bumping into them",
-        "When 47 bumps into an NPC, they stay in his way for a moment, and then he can walk through them for about 3 "
+        "When 47 bumps into an NPC, they stay in his way for a moment, and then he can walk through them for about 2 "
         "seconds. This keeps them from trapping you in doorways. Off: they block you as in the normal game.",
         T::Bool, "true", 0, 0, 0, false, {}, {}, {}, {}},
 

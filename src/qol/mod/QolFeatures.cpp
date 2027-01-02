@@ -159,7 +159,7 @@ void QolFeatures::LoadConfig() {
     m_SickSpots.Configure(m_Config.sickSpotKills, m_Config.sickSpotKillBoost);
     Log("config: sick_spot_kills {}, sick_spot_kill_boost {}", m_Config.sickSpotKills, m_Config.sickSpotKillBoost);
 
-    // walk_past_npcs (47 can walk through an NPC for about 3 seconds after bumping into them).
+    // walk_past_npcs (47 can walk through an NPC for about 2 seconds after bumping into them).
     m_Config.walkPastNpcs = m_Core.LoadBool("walk_past_npcs", true);
     m_NpcPass.Configure(m_Config.walkPastNpcs);
     Log("config: walk_past_npcs {}", m_Config.walkPastNpcs);
