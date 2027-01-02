@@ -3,7 +3,7 @@ name: Pipeline
 # Every push tests and builds every mod (build.yaml), and uploads each mod's DLL, PDB, player
 # package and update manifest as artifacts. A push to main also publishes the patch version
 # CMakeLists.txt sets as a GitHub pre-release (tag v<version>) carrying the mods that changed since
-# the last release, points the beta-channel release at the newest release, and bumps the patch
+# the last release, points the beta-channel release at each mod's newest build, and bumps the patch
 # version for the next one. When no mod changed, it publishes and bumps nothing. "Release minor"
 # (release-minor.yaml) publishes stable releases.
 on: push

@@ -188,7 +188,7 @@ The repository builds four mods, or editions, from the same sources:
 - **Backup Investigations**: `build/BackupInvestigations.dll`, with only the backup guards.
 - **Loud Footsteps**: `build/LoudFootsteps.dll`, with only the footsteps.
 
-Each source folder belongs to the mods that compile it, and `release.sh` releases a mod when one of its folders changes:
+Each source folder belongs to the mods that compile it, and a push to `main` releases a mod on the Beta channel when one of its folders changes (a minor release carries the mods you check instead):
 
 | Folder | Holds | Releases |
 |---|---|---|
@@ -231,7 +231,7 @@ To add an event, when no method of `Feature` fits:
 
 A new event is a change to shared code, so it releases every mod.
 
-`scripts/lib/mods.sh` lists the mods for the scripts, and which source folders each one doesn't compile. Keep it in step with `CMakeLists.txt`: `package.sh` uses it to spot an outdated DLL, `release.sh` uses it to pick the mods to release, and `build.sh` fails when a DLL depends on a source its mod isn't supposed to compile.
+`scripts/lib/mods.sh` lists the mods for the scripts, and which source folders each one doesn't compile. Keep it in step with `CMakeLists.txt`: `package.sh` uses it to spot an outdated DLL, `release.sh` uses it to pick the mods a push releases, and `build.sh` fails when a DLL depends on a source its mod isn't supposed to compile. A new mod also needs a checkbox in `.github/workflows/release-minor.yaml`, named as in `mod_editions`: **Release minor** stops without it.
 
 Good to know about the scripts:
 
@@ -351,7 +351,7 @@ Add `--essentials`, `--backup`, or `--footsteps` to `deploy.sh` or `fetch-log.sh
 
 The updater offers a release newer than the build, so fake an older version. After one game start (which writes the `[updates]` section), run `scripts/ini-set.sh freelancerrandomizer.ini updates test_current_version=0.9.0`. The next check treats the build as 0.9.0 and offers the channel's release: click **Update** in the mod's window, or with `auto_update` on, it installs at start-up.
 
-- **Stable** checks the release marked Latest. **Beta** checks `beta-channel`, the newest release of either kind. Switch in the Settings tab, or with `scripts/ini-set.sh freelancerrandomizer.ini settings update_channel=beta`.
+- **Stable** checks the release marked Latest. **Beta** checks `beta-channel`, which points to each mod's newest build, from either kind of release. Switch in the Settings tab, or with `scripts/ini-set.sh freelancerrandomizer.ini settings update_channel=beta`.
 - To test going back to Stable, set `test_current_version=99.0.0`, start the game on **Beta**, then pick **Stable** in the Settings tab. The newest stable release installs at once, whatever `auto_update` says. The `[updates]` key `go_back_to_stable` is `true` from the pick until the install succeeds, then `false`.
 - The log's `updates:` lines (`scripts/fetch-log.sh`) name the channel and the result.
 - Clear the override afterward (with `0.9.0`, the next start offers or installs that release again; with `99.0.0`, the mod never offers an update): `scripts/ini-set.sh freelancerrandomizer.ini updates test_current_version=`. Reset `update_channel` and `auto_update` too if you changed them.
@@ -373,7 +373,15 @@ A newer push cancels an older run, except on `main`, where runs wait their turn.
 
 Each manifest holds the version, the oldest ZHMModSDK the build runs on (`min_sdk`), and the DLL's SHA-256 and size. Each mod has its own: `manifest.json` for Freelancer Randomizer, and `essentials-manifest.json`, `backup-manifest.json`, and `footsteps-manifest.json` for the others. Each mod's updater reads its manifest from the latest stable release, or from the `beta-channel` release on the Beta channel. It downloads the DLL from the release of the version the manifest names, and installs it only if it matches.
 
-A push to `main` also publishes the version `CMakeLists.txt` sets as a pre-release tagged `v<version>` (a patch version, `X.Y.Z` with Z at least 1), and points the `beta-channel` release at the newest release's four manifests. Then it commits the next patch version to `main`. **Release minor** in Actions (Run workflow) publishes the next minor version, `X.Y.0`, as the stable release marked Latest, then commits `X.Y.1`. Both run `scripts/release.sh`.
+A push to `main` also publishes the version `CMakeLists.txt` sets as a pre-release tagged `v<version>` (a patch version, `X.Y.Z` with Z at least 1), and points the `beta-channel` release at each mod's newest build. The pre-release carries only the mods that changed since the last release; when none did, nothing is published and the version stays as it is. Otherwise, it then commits the next patch version to `main`.
+
+**Release minor** in Actions (Run workflow) publishes the next minor version, `X.Y.0`, as the stable release marked Latest, then commits `X.Y.1`. Check the mods to release: it carries those, whether or not they changed, and stops before committing anything if none is checked. A mod you leave out:
+
+- offers its Stable players no update, because the release gets a copy of its manifest from the last `X.Y.0`. If it has no stable release yet, the release gets no manifest for it;
+- keeps offering its Beta players the build `beta-channel` already has;
+- is named in the run's summary if its files changed since the last `X.Y.0`, or if it has no stable release yet. Its changes ship the next time it's released.
+
+`beta-channel` never goes back to an older version of a mod, unless the release it names was withdrawn (its tag deleted). Both workflows run `scripts/release.sh`.
 
 To choose the email its version commits use, set a `GIT_EMAIL` repository secret. The default is the GitHub Actions bot's.
 

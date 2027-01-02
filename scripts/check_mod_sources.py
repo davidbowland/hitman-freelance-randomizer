@@ -3,8 +3,8 @@
 
     python3 -I scripts/check_mod_sources.py --build-dir <dir> --mod <dll stem> --not-compiled <path>...
 
-release.sh releases a mod only when a file its DLL is built from changed, so a path listed there by mistake would keep
-an update from players. build.sh runs this for each mod it builds, in the build container after the build.
+A push releases a mod only when what it's made from changed (release.sh), so a path listed there by mistake would keep
+an update from players on the Beta channel. build.sh runs this for each mod it builds, in the build container after the build.
 
 It asks ninja for what <dll stem>.dll is linked from, through libraries built here too, and for the headers the compiler
 reported for each object. Paths are from the repository root, as in set_not_compiled: a folder, or a pattern whose * and

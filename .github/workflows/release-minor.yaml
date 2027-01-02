@@ -1,17 +1,42 @@
 name: Release minor
 
-# Started by hand (Actions > "Release minor" > "Run workflow") on main. Commits the next minor
-# version (or reuses an X.Y.0 version main already says), builds that commit, and publishes it as
-# the stable release marked Latest, carrying the mods that changed since the last X.Y.0 (or all of
-# them if none did). Then it points the beta-channel release at the newest release and commits the
-# first patch version (X.Y.1).
+# Started by hand (Actions > "Release minor" > "Run workflow") on main, with a checkbox per mod.
+# Commits the next minor version (or reuses an X.Y.0 version main already says), builds that commit,
+# and publishes it as the stable release marked Latest, carrying the checked mods, whether or not they
+# changed. Then it points the beta-channel release at each mod's newest build and commits the first
+# patch version (X.Y.1).
+#
+# A mod left unchecked offers its Stable players no update, and its Beta players keep the newest build
+# they were offered. The run's summary names the ones whose files changed since the last X.Y.0, or that
+# have no stable release yet. With no mod checked, or a mod in scripts/lib/mods.sh without a checkbox
+# here, the run stops before it commits anything.
 #
 # To finish a run that failed, start a new run or use "Re-run failed jobs"; neither publishes an
 # extra minor version. Main still says X.Y.0 until the bump lands, so the new run reuses that
 # commit, and release.sh skips what's already done. A new run builds the DLLs again, and a rebuild isn't
 # byte-identical, so it makes the files a release lacks from the DLLs already published there; a missing
-# PDB stays missing. The next push to main also finishes the bump.
-on: workflow_dispatch
+# PDB stays missing. Once the release is published, its mods stay as they are: a new run with other mods
+# checked only warns. The next push to main also finishes the bump.
+on:
+  workflow_dispatch:
+    # One per mod, named as in mod_editions in scripts/lib/mods.sh.
+    inputs:
+      randomizer:
+        description: Freelancer Randomizer
+        type: boolean
+        default: false
+      essentials:
+        description: Freelancer Essentials
+        type: boolean
+        default: false
+      backup:
+        description: Backup Investigations
+        type: boolean
+        default: false
+      footsteps:
+        description: Loud Footsteps
+        type: boolean
+        default: false
 
 # Read-only by default; prepare and release write. Actions are pinned to commits (the tag each
 # one was at is in the comment).
@@ -33,6 +58,7 @@ jobs:
       contents: write
     outputs:
       sha: ${{ steps.version.outputs.sha }}
+      mods: ${{ steps.mods.outputs.mods }}
     steps:
       - name: Require main
         if: github.ref != 'refs/heads/main'
@@ -44,6 +70,16 @@ jobs:
         uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4.4.0
         with:
           ref: main
+
+      # Before the version commit, so a mistake in the choice leaves main as it is.
+      - name: Read the chosen mods
+        id: mods
+        env:
+          CHECKBOXES: ${{ toJSON(inputs) }}
+        run: |
+          mods="$(scripts/chosen-mods.sh "${CHECKBOXES}")"
+          echo "Releasing: ${mods}"
+          echo "mods=${mods}" >> "${GITHUB_OUTPUT}"
 
       - name: Set git name and email
         env:
@@ -127,4 +163,7 @@ jobs:
         env:
           GH_TOKEN: ${{ github.token }}
           SHA: ${{ needs.prepare.outputs.sha }}
-        run: scripts/release.sh --stable "${SHA}"
+          MODS: ${{ needs.prepare.outputs.mods }}
+        run: |
+          read -ra mods <<< "${MODS}"
+          scripts/release.sh --stable "${SHA}" "${mods[@]}"
