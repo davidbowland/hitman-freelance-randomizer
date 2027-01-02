@@ -234,6 +234,15 @@ const std::vector<const SettingGroup*>& SettingSectionGroups(const ModSettings& 
     return s_It != p_Mod.index.sectionGroups.end() ? s_It->second : s_None;
 }
 
+const SettingSection* SettingSectionOf(const ModSettings& p_Mod, const SettingGroup& p_Group) {
+    for (const SettingSectionLayout& s_Layout : p_Mod.sections) {
+        if (std::find(s_Layout.groups.begin(), s_Layout.groups.end(), &p_Group) != s_Layout.groups.end())
+            return s_Layout.section;
+    }
+
+    return nullptr;
+}
+
 const std::vector<const SettingInfo*>& SettingGroupRows(const ModSettings& p_Mod, const SettingGroup& p_Group) {
     static const std::vector<const SettingInfo*> s_None;
     const SettingsIndex::Group* s_Group = IndexedGroup(p_Mod, p_Group);
