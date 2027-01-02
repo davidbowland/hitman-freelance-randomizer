@@ -79,6 +79,7 @@ public:
 
     // Any thread: whether the hooks have anything to do (one relaxed load).
     bool OutputPinsOn() const override { return m_Armed.load(std::memory_order_relaxed); }
+    bool ActivationsOn() const override { return m_Armed.load(std::memory_order_relaxed); }
 
     // Game thread, from the SetLoadingStage detour, with the dials' scene seed.
     void OnLoadingStage(ESceneLoadingStage p_Stage, ZEntitySceneContext* p_Context,
@@ -97,7 +98,7 @@ public:
 
     // Any thread, from the ZEntityManager_ActivateEntity detour: offers
     // spawned under a crate option during an open's report window.
-    void OnActivateEntity(const ZEntityRef* p_Entity) noexcept;
+    void OnActivateEntity(const ZEntityRef* p_Entity) noexcept override;
 
     // Any thread, from the OnEventSent detour: pickups from the crates (their
     // options free again). Does nothing unless PickupsWanted().

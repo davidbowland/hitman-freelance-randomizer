@@ -97,6 +97,8 @@ Freelancer Essentials has these too.
 - Lose no merces for deaths you didn't cause
 - Walk through an NPC a moment after you bump into them, so they can't trap you in doorways
 - Passers-by interrupt suppliers less often
+- Keys and keycards are legal to use in any disguise
+  - Choose whether picking them up is legal too, or keep the normal game's rules
 - The safehouse's bird's nest coin always appears
 - Fix the Outstanding Service coin never appearing in the safehouse supply crate during the 1st, 3rd, and 4th syndicates
 - Your first three catches each safehouse visit are a fish, the fishing line, and the pirate saber

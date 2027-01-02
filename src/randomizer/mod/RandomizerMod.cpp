@@ -481,6 +481,7 @@ RandomizerMod::RandomizerMod(FreelancerMod& p_Core)
     ListClears();
     ListFrames();
     ListPins();
+    ListActivations();
     ListEvents();
     m_Lists.draw = {&m_Qol.m_NpcLabels, &m_Qol.m_SuspectMarks, &m_Qol.m_PickupNotice};
     ListRestores();
@@ -584,6 +585,8 @@ void RandomizerMod::ListStages() {
         // scene.
         &m_Qol.m_SickSpots,
         m_Qol.m_ToiletSwitchFix,
+        // After the variants and the door locks: the readers are found as they left the scene.
+        &m_Qol.m_KeyLegal,
         &m_Qol.m_SupplierSites,
         &m_Qol.m_Ownership,
         &m_Qol.m_GearReturn,
@@ -654,6 +657,7 @@ void RandomizerMod::ListClears() {
         &m_RolesProbe,
         &m_Qol.m_SuspectMarks,
         &m_Qol.m_NpcPass,
+        &m_Qol.m_KeyLegal,
         &m_TargetWatch,
         &m_Effective, // its readers go with the scene
         m_Steps.OnSceneClear([this](const SceneClear& p_Clear) { ClearDifficulty(p_Clear); }),
@@ -702,6 +706,7 @@ void RandomizerMod::ListFrames() {
         &m_Qol.m_NpcLabels,
         &m_Qol.m_SuspectMarks,
         &m_Qol.m_NpcPass,
+        &m_Qol.m_KeyLegal,
         m_Steps.OnFrame([this](double p_Dt) { FrameChecks(p_Dt); }),
     };
 }
@@ -773,6 +778,18 @@ void RandomizerMod::ListPins() {
     };
 }
 
+void RandomizerMod::ListActivations() {
+    m_Lists.activations = {
+        // Loot amounts first: a money item gets its amount written.
+        &m_MoneyItems,
+        // The crate guns and the supplier walk hand offers spawned under options to their steering.
+        &m_CrateGuns,
+        m_Steps.OnActivateEntity([this] { return m_SupplierWalk.OffersOn(); },
+                                 [this](const ZEntityRef* p_Entity) { m_SupplierWalk.OnActivateEntity(p_Entity); }),
+        &m_Qol.m_KeyLegal,
+    };
+}
+
 void RandomizerMod::ListEvents() {
     m_Lists.events = {
         &m_Qol.m_SupplierSites,
@@ -783,6 +800,8 @@ void RandomizerMod::ListEvents() {
         &m_Qol.m_GearReturn,
         &m_Qol.m_Meeting,
         &m_Qol.m_FreeItems,
+        // Logging only (log_missions): a key made legal that 47 picks up.
+        &m_Qol.m_KeyLegal,
         &m_ClientReqs,
         &m_Loadout,
         &m_Investigations,
@@ -822,6 +841,7 @@ void RandomizerMod::ListRestores() {
         &m_Qol.m_Fishing,
         &m_Qol.m_ShowdownSelect,
         &m_Qol.m_NpcPass,
+        &m_Qol.m_KeyLegal,
     };
 }
 
@@ -851,11 +871,6 @@ void RandomizerMod::RemoveDetours() {
     if (m_HookedPartition) {
         Hooks::IPackageManager_SPartitionInfo_SPartitionInfo->RemoveDetoursWithContext(this);
         m_HookedPartition = false;
-    }
-
-    if (m_HookedActivate) {
-        Hooks::ZEntityManager_ActivateEntity->RemoveDetoursWithContext(this);
-        m_HookedActivate = false;
     }
 }
 
@@ -977,15 +992,10 @@ void RandomizerMod::EnsureDetours() {
         m_Core.EnsureInputPin("loot_amounts / fishing_script / prestige_shuffle / log_prestige_cards / "
                               "arrange_meeting_fix / grant_* / variants");
 
-    // crate_guns and the supplier steering watch offers: the activations under options.
-    const bool s_Activate = m_RandomizerConfig.lootAmounts || m_CrateGuns.On() || m_StockSteer.On();
-
-    if (s_Activate && !m_HookedActivate) {
-        Hooks::ZEntityManager_ActivateEntity->AddDetour(this, &RandomizerMod::ZEntityManager_ActivateEntity);
-        m_HookedActivate = true;
-        Log("detour added for loot_amounts / crate_guns / supplier_steer / supplier_force_pick: "
-            "ZEntityManager_ActivateEntity");
-    }
+    // crate_guns and the supplier steering watch offers: the activations under options. key_legality makes keys legal
+    // to pick up.
+    if (m_Qol.WantsActivateEntity() || m_RandomizerConfig.lootAmounts || m_CrateGuns.On() || m_StockSteer.On())
+        m_Core.EnsureActivateEntity("loot_amounts / crate_guns / supplier_steer / supplier_force_pick / key_legality");
 
     // footsteps_investigate / backup_guard: the helper's input pins.
     if (m_Investigations.Wanted())
@@ -4062,23 +4072,4 @@ DEFINE_DETOUR_WITH_CONTEXT(RandomizerMod, ZTemplateEntityBlueprintFactory*,
     load_fault::NoteFactoryBuilt();
     briefing_graphs::OnBlueprintBuilt(th, pTemplateEntityBlueprint);
     return HookResult<ZTemplateEntityBlueprintFactory*>(HookAction::Continue());
-}
-
-// Added with loot_amounts, crate_guns or the supplier walk, before the engine
-// activates the entity: money items get their amount written (loot amounts)
-// first; crate guns and the supplier walk hand offers spawned under options
-// to their steering.
-DEFINE_DETOUR_WITH_CONTEXT(RandomizerMod, void, ZEntityManager_ActivateEntity, ZEntityManager* /*th*/,
-                           ZEntityRef* entity, void* /*a3*/) {
-    (void)p_Hook; // declared by DEFINE_DETOUR_WITH_CONTEXT
-    if (m_MoneyItems.OutputPinsOn())
-        m_MoneyItems.OnActivateEntity(entity);
-
-    if (m_CrateGuns.OutputPinsOn())
-        m_CrateGuns.OnActivateEntity(entity);
-
-    if (m_SupplierWalk.OffersOn())
-        m_SupplierWalk.OnActivateEntity(entity);
-
-    return HookResult<void>(HookAction::Continue());
 }

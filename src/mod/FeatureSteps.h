@@ -75,6 +75,19 @@ public:
         return Add<Step>(std::move(p_On), std::move(p_Run));
     }
 
+    // p_On(): ActivationsOn's answer. p_Run(const ZEntityRef*)
+    template <class On, class Run>
+    Feature* OnActivateEntity(On p_On, Run p_Run) {
+        struct Step final : Feature {
+            Step(On p_Armed, Run p_Call) : on(std::move(p_Armed)), run(std::move(p_Call)) {}
+            bool ActivationsOn() const override { return on(); }
+            void OnActivateEntity(const ZEntityRef* p_Entity) override { run(p_Entity); }
+            On on;
+            Run run;
+        };
+        return Add<Step>(std::move(p_On), std::move(p_Run));
+    }
+
     // p_Run(uint32_t, const EventText&)
     template <class Run>
     Feature* OnEvent(Run p_Run) {

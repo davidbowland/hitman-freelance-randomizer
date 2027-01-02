@@ -65,6 +65,11 @@ bool QolFeatures::WantsInputPin() const {
            m_FreeItems.WantsInputPin();
 }
 
+// key_legality: keys become legal to pick up as the game activates them.
+bool QolFeatures::WantsActivateEntity() const {
+    return m_KeyLegal.WantsActivateEntity();
+}
+
 void QolFeatures::Wire() {
     // pickup_notice: the judged item goes to the display (the game thread decides whether it shows).
     m_Ownership.SetPickupSink([this](fr::Guid p_Id, fr::PickupNoticeLines p_Lines, std::string p_What) {
@@ -143,6 +148,7 @@ void QolFeatures::LoadConfig() {
     Log("config: showdown_auto_select {}", m_Config.showdownAutoSelect);
 
     LoadPutGearAwayConfig();
+    LoadKeyLegalityConfig();
 
     // gear_slots (a flat number of gear slots; kGearSlotsGameOwn: none held). The Randomizer has random_gear_slots
     // instead (RandomizerMod::LoadGearSlotsConfig).
@@ -232,6 +238,25 @@ void QolFeatures::LoadPutGearAwayConfig() {
     m_Config.putGearAway = s_Choice.value;
     m_GearReturn.Configure(fr::ParsePutAway(m_Config.putGearAway).value_or(fr::PutAway::Owned));
     Log("config: put_gear_away {}", m_Config.putGearAway);
+}
+
+// key_legality: what is legal with keys and keycards in any disguise.
+void QolFeatures::LoadKeyLegalityConfig() {
+    if (!m_Core.HasSetting(kSettings, "key_legality"))
+        m_Core.SetSetting(kSettings, "key_legality", fr::QolConfig {}.keyLegality);
+
+    const ZString s_Text = m_Core.GetSetting(kSettings, "key_legality", "");
+    const fr::SettingInfo* const s_Info = fr::FindSetting("key_legality");
+    const fr::ResolvedChoice s_Choice = s_Info ? fr::ResolveChoice(*s_Info, s_Text.ToStringView())
+                                               : fr::ResolvedChoice {fr::QolConfig {}.keyLegality, true};
+
+    if (s_Choice.fellBack)
+        Log("settings: key_legality = \"{}\" is not off, use or pickup_and_use; using {}", s_Text.ToStringView(),
+            s_Choice.value);
+
+    m_Config.keyLegality = s_Choice.value;
+    m_KeyLegal.Configure(fr::ParseKeyLegality(m_Config.keyLegality).value_or(fr::KeyLegality::Use));
+    Log("config: key_legality {}", m_Config.keyLegality);
 }
 
 // The holsterable mace (concealable_mace, independent of weapon_rarity) and

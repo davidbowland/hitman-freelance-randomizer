@@ -1,4 +1,5 @@
-// The pin detours: each hands the signal to the mod's features that watch pins (Mod::Lists), until one blocks it.
+// The pin detours: each hands the signal to the mod's features that watch pins (Mod::Lists), until one blocks it. And
+// the activation detour, which hands each entity to all that watch activations.
 
 #include "FreelancerMod.h"
 
@@ -34,6 +35,23 @@ DEFINE_PLUGIN_DETOUR(FreelancerMod, bool, SignalInputPin, ZEntityRef entity, uin
         return HookResult<bool>(HookAction::Return(), false);
 
     return HookResult<bool>(HookAction::Continue());
+}
+
+// Added by EnsureActivateEntity when a feature watches activations: every entity the game activates, on any thread,
+// before the engine's own activation runs.
+DEFINE_PLUGIN_DETOUR(FreelancerMod, void, ZEntityManager_ActivateEntity, ZEntityManager* /*th*/, ZEntityRef* entity,
+                     void* /*a3*/) {
+    (void)p_Hook; // declared by DEFINE_PLUGIN_DETOUR
+    if (!m_Active.load(std::memory_order_relaxed))
+        return HookResult<void>(HookAction::Continue());
+
+    // These catch everything themselves.
+    fr::RunAll<Feature>(m_Lists.activations, [&](Feature& p_Feature) {
+        if (p_Feature.ActivationsOn())
+            p_Feature.OnActivateEntity(entity);
+    });
+
+    return HookResult<void>(HookAction::Continue());
 }
 
 std::string FreelancerMod::StageLabel() const {

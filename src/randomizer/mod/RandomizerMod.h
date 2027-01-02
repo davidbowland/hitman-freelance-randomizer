@@ -2,11 +2,10 @@
 
 // The Randomizer (Mod.h): its features and the quality-of-life ones, their event lists, the config reads, seeds and
 // campaigns, the AI difficulty dials and their patch books, the Status tab, and the randomizer's own detours
-// (OnGenerate, the blueprint factory, StartItemStreamIn, CreateItem, the partition info and ActivateEntity), added
-// with this as their context. It reaches the plugin core's members through FreelancerMod's accessors, and is the
-// supplier sites' extension (m_SupplierWalk) and the Settings tab's (m_VariantMenu). It also copies settings from the
-// other mods (Freelancer Essentials' changes at each game start, Backup Investigations' and Loud Footsteps' once) and
-// shows the notice.
+// (OnGenerate, the blueprint factory, StartItemStreamIn, CreateItem and the partition info), added with this as their
+// context. It reaches the plugin core's members through FreelancerMod's accessors, and is the supplier sites' extension
+// (m_SupplierWalk) and the Settings tab's (m_VariantMenu). It also copies settings from the other mods (Freelancer
+// Essentials' changes at each game start, Backup Investigations' and Loud Footsteps' once) and shows the notice.
 
 #include "BackupNoticeShow.h"
 #include "BlendStart.h"
@@ -193,9 +192,6 @@ private:
 
     DECLARE_DETOUR_WITH_CONTEXT(RandomizerMod, ZEvergreenCampaignManager*, ZEvergreenCampaignManager_OnGenerate,
                                 ZEvergreenCampaignManager* th);
-    // Added by EnsureDetours when a feature watches activations.
-    DECLARE_DETOUR_WITH_CONTEXT(RandomizerMod, void, ZEntityManager_ActivateEntity, ZEntityManager* th,
-                                ZEntityRef* entity, void* a3);
     // Defined in GuardWeapons.cpp.
     DECLARE_DETOUR_WITH_CONTEXT(RandomizerMod, void, ZActorInventoryHandler_StartItemStreamIn,
                                 ZActorInventoryHandler* th,
@@ -302,6 +298,7 @@ private:
     void ListClears();
     void ListFrames();
     void ListPins();
+    void ListActivations();
     void ListEvents();
     void ListRestores();
 
@@ -556,10 +553,9 @@ private:
 
     VariantSettingsMenu m_VariantMenu; // the Settings tab's map variant parts (its extension)
     bool m_MercesConfigured = false;   // m_Merces.Configure ran once: a reload configures it again, even off
-    // The detours added (game thread): OnStart's, the partition info's and ActivateEntity's.
+    // The detours added (game thread): OnStart's and the partition info's.
     bool m_Detoured = false;
     bool m_HookedPartition = false;
-    bool m_HookedActivate = false;
 
     // The Randomizer is on this session (OnStart): only then is [migration] read and its notice drawn.
     // Any thread.

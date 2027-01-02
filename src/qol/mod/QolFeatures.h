@@ -15,6 +15,7 @@
 #include "GearReturn.h"
 #include "GearSlotTotal.h"
 #include "ItemOwnership.h"
+#include "KeyLegal.h"
 #include "LegalSniperKits.h"
 #include "MaceConceal.h"
 #include "MeetingWatch.h"
@@ -46,6 +47,8 @@ public:
     void Wire();
     // Whether a feature needs FreelancerMod's SignalInputPin detour.
     bool WantsInputPin() const;
+    // Whether a feature needs FreelancerMod's ZEntityManager_ActivateEntity detour.
+    bool WantsActivateEntity() const;
 
     // Game thread, in a Freelancer scene: the holsterable mace (concealable_mace) and long melee weapons
     // (holster_long_melee), each applied with its setting on, or restored with it off. Every weapon pro.repo write runs
@@ -58,6 +61,7 @@ public:
 private:
     void LoadLockpickGrantConfig();
     void LoadPutGearAwayConfig();
+    void LoadKeyLegalityConfig();
 
     FreelancerMod& m_Core;
     ProRepository& m_Repo;
@@ -102,6 +106,8 @@ public:
     SupplierSites m_SupplierSites; // the supplier walk and scene life, and the zone (supplier_small_zone)
     SickSpotSteer m_SickSpots;     // poisoned NPCs prefer vomit spots where 47 can kill them (sick_spot_kills)
     NpcPassGate m_NpcPass;         // 47 can walk through NPCs he bumped into (walk_past_npcs)
+    // Keycard readers legal to use, and keys legal to pick up, in any disguise (key_legality).
+    KeyLegal m_KeyLegal {[this](const fr::Guid& p_Id) { return m_Ownership.NpcItemName(p_Id); }};
 
 private:
     FeatureSteps m_Steps;

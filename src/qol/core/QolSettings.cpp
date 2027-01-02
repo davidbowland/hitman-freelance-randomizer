@@ -116,6 +116,11 @@ constexpr std::array kRows = {
         "When 47 bumps into an NPC, they stay in his way for a moment, and then he can walk through them for about 2 "
         "seconds. This keeps them from trapping you in doorways. Off: they block you as in the normal game.",
         T::Bool, "true", 0, 0, 0, false, {}, {}, {}, {}},
+    SettingInfo {"key_legality", &groups::MissionsObjectives, "Keys and keycards",
+        "In the normal game, many keycard readers are legal to use only in certain disguises, and some keys are "
+        "illegal to pick up. Choose what's legal in any disguise: using them, picking them up too, or neither. "
+        "Lockpicks, crowbars and the electronic key hacker stay illegal, and so does trespassing.",
+        T::Choice, "use", 0, 0, 0, false, "off|use|pickup_and_use", {}, {}, {}},
 
     // --- Safehouse -----------------------------------------------------------------------------------------------
     SettingInfo {"safehouse_coin", &groups::Safehouse, "Bird's nest coin always spawns",
@@ -204,6 +209,7 @@ constexpr std::array kStarts = {
     Start {"showdown_auto_select", +[](const QolConfig& c) { return SettingText(c.showdownAutoSelect); }},
     Start {"waive_death_penalty", +[](const QolConfig& c) { return SettingText(c.waiveDeathPenalty); }},
     Start {"walk_past_npcs", +[](const QolConfig& c) { return SettingText(c.walkPastNpcs); }},
+    Start {"key_legality", +[](const QolConfig& c) { return c.keyLegality; }},
     Start {"safehouse_coin", +[](const QolConfig& c) { return SettingText(c.safehouseCoin); }},
     Start {"supply_crate_coin", +[](const QolConfig& c) { return SettingText(c.supplyCrateCoin); }},
     Start {"fishing_script", +[](const QolConfig& c) { return SettingText(c.fishingScript); }},
@@ -229,6 +235,9 @@ ModSettings Make() {
          .label = "Log: emetic poison spots and walking through NPCs",
          .help = "Logs where NPCs made sick by emetic poison go to throw up, and when 47 can walk through the NPCs he "
                  "bumped into."},
+        {.key = "log_missions",
+         .help = "Logs each level load, which of the mod's features run in it, and the keycard readers and keys made "
+                 "legal."},
     };
     mod.rows = ArrangeSettings(mod, SettingRows({CoreRows(), QolRows(), AiLogRows()}));
     mod.intros = {QolLogsIntro(EditionOf(Edition::Essentials).modName, "items and file paths on your PC")};
@@ -262,6 +271,9 @@ std::vector<SettingChoiceName> QolChoiceNames() {
         {"put_gear_away", "all", "Everything you didn't bring"},
         {"put_gear_away", "owned", "Only gear you already own"},
         {"put_gear_away", "off", "Off"},
+        {"key_legality", "off", "Same as the normal game"},
+        {"key_legality", "use", "Always legal to use"},
+        {"key_legality", "pickup_and_use", "Always legal to pick up and use"},
     };
 }
 

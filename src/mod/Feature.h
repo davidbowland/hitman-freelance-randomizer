@@ -4,8 +4,8 @@
 // features in one list per event, in the order they act (FeatureLists, Mod.h), so a method runs only for a feature in
 // that event's list. FreelancerMod runs the lists from its detours (src/core/FeatureRun.h).
 //
-// Threads: the scene events and the frame are the game thread's; pins and sent events come on any thread; Draw is the
-// render thread's; Restore runs in ~FreelancerMod.
+// Threads: the scene events and the frame are the game thread's; pins, activated entities and sent events come on any
+// thread; Draw is the render thread's; Restore runs in ~FreelancerMod.
 //
 // Guards: a throw from OnSceneLoad, OnSceneClear or OnFrame is logged and skips the rest of that event's list and of
 // the core's own work in it. Nothing catches one from the other methods: those must catch everything themselves.
@@ -54,6 +54,12 @@ public:
     // it.
     virtual bool OnOutputPin(ZEntityRef, uint32_t, const ZObjectRef&) { return false; }
     virtual bool OnInputPin(ZEntityRef, uint32_t, const ZObjectRef&) { return false; }
+
+    // Asked before each OnActivateEntity, for every entity the game activates: one relaxed load at most.
+    virtual bool ActivationsOn() const { return false; }
+    // An entity about to be activated: its properties are set, and the engine's own activation runs after this. It can't
+    // be blocked.
+    virtual void OnActivateEntity(const ZEntityRef*) {}
 
     // A game event sent (its index and its text, serialized when first read).
     virtual void OnEvent(uint32_t, const EventText&) {}

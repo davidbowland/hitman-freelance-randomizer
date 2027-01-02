@@ -53,6 +53,9 @@ struct QolConfig {
     // put_gear_away (GearReturn.h): what goes back on the wall or in the tool case when a mission ends, "all", "owned"
     // or "off" (fr::ParsePutAway).
     std::string putGearAway = "owned";
+    // key_legality (KeyLegality.h): in Freelancer missions, what is legal with keys and keycards in any disguise, "off",
+    // "use" or "pickup_and_use" (fr::ParseKeyLegality).
+    std::string keyLegality = "use";
     // Gear slots (GearSlots.h), Essentials only: the safehouse gives the player this many instead of the number
     // they've earned. kGearSlotsGameOwn, the default, leaves the game's own number alone.
     int32_t gearSlots = kGearSlotsGameOwn; // gear_slots (fr::ClampGearSlots)
