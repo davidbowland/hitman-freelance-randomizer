@@ -2426,6 +2426,9 @@ void RandomizerMod::LoadRandomLoadoutConfig() {
         m_Core.LoadPercent("random_loadout_briefcase_chance", fr::RandomizerConfig {}.randomLoadoutBriefcaseChance);
     m_RandomizerConfig.randomLoadoutBriefcaseChance = s_BriefcaseChance;
 
+    if (!m_Core.HasSetting(kSettings, "random_loadout_briefcase_exclude"))
+        m_Core.SetSetting(kSettings, "random_loadout_briefcase_exclude", "");
+
     const ZString s_BriefcaseExclude = m_Core.GetSetting(kSettings, "random_loadout_briefcase_exclude", "");
     std::vector<std::string> s_BadBriefcases;
     m_RandomizerConfig.randomLoadoutBriefcaseExclude =
