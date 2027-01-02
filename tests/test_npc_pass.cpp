@@ -40,12 +40,12 @@ struct Doorway {
         return open;
     }
 
-    // Plays frames for that long; whether the gate was open in every one of them, or in any.
     struct Seen {
         bool always = true;
         bool ever = false;
     };
 
+    // Plays frames for that long; whether the gate was open in every one of them, or in any.
     Seen Play(double seconds) {
         Seen seen;
 

@@ -1,5 +1,6 @@
-// Walking through NPCs (see NpcPassGate.h). Engine reads and writes go through the guarded helpers of ActorReads.h,
-// EntityReads.h, EntityWalk.h, Guard.h and HeroInventory.h; no engine function is called at an address found here.
+// Walking through NPCs (see NpcPassGate.h). Engine reads and writes go through SafeKnockedOut below and the guarded
+// helpers of ActorReads.h, EntityReads.h, EntityWalk.h, ExeScan.h, Guard.h and HeroInventory.h; no engine function is
+// called at an address found here.
 
 #include "NpcPassGate.h"
 
@@ -279,6 +280,7 @@ bool NpcPassGate::UpdateNear(const fr::SpotPoint& p_Hero) {
         bool s_KnockedOut = false;
         const bool s_CoreRead = !SafeActorCore(s_Actor, &s_Core) && !SafeKnockedOut(s_Actor, &s_KnockedOut);
 
+        // Crowd characters are left out: whether the gate governs 47's collision with them isn't known.
         if (s_CoreRead && (!s_Core.alive || !s_Core.enabled || s_Core.crowd || s_KnockedOut))
             continue;
 

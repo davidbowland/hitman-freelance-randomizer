@@ -1,7 +1,7 @@
 #pragma once
 
 // Walking through NPCs (walk_past_npcs, on by default; the pure part is qol/core/NpcPass.h): once 47 has bumped into an
-// NPC, he can walk through them for a few seconds instead of being stuck behind them.
+// NPC, he can walk through them for about 2 seconds instead of being stuck behind them.
 //
 // "The gate" is the byte at ZHitman5+0xC39: 1 while 47's movement collides with NPCs. At 0 he passes through all of
 // them, and the game raises no bump. The game sets it only when 47's movement object changes, so a 0 written here
@@ -12,7 +12,8 @@
 // - Once a session, before the first one, the game's code that reads the gate and the code that sets it must be found
 //   by their bytes, once each. Otherwise this feature does nothing and says so in the log.
 // - The gate is held only while 47's movement object is the ordinary walking one, by its class name. In every other
-//   movement (close combat, a frisk, dragging a body) the game's own value stands.
+//   movement (close combat, a frisk, dragging a body) the game's own value stands. Contact in one of those still counts
+//   as a bump, so 47 can walk through that NPC right after it.
 // - The gate is put back only on the same 47 with the same movement object. With another one the game has set its own
 //   value since.
 //

@@ -7,10 +7,11 @@
 // and the gate opens only while it lets 47 through nobody he hasn't bumped into:
 // - Solid: as in the normal game, until 47 comes into contact.
 // - Touched: still solid for a short moment, so the game's own bump happens.
-// - Passable: 47 may walk through them, for a few seconds and then until he is clear of them.
+// - Passable: 47 may walk through them, for about 2 seconds and then until he is clear of them.
 //
 // One case comes before all others: the gate never closes while 47 is inside an NPC, as the game would then push him
-// out of them.
+// out of them. So while it is open he can pass someone he hasn't bumped into: one who reaches him while he is inside
+// another, or one he runs into so fast, at a low frame rate, that he is inside them a frame later.
 
 #include "SpotPoint.h"
 
@@ -61,8 +62,8 @@ const char* PassReasonText(PassReason reason);
 
 class NpcPass {
 public:
-    // A frame: the game seconds passed, whether the gate is open now, 47, and the living NPCs near him. An NPC not
-    // listed is forgotten.
+    // A frame: the game seconds passed, whether the gate is open now, 47, and the NPCs near him who are up and
+    // about (not dead or knocked out). An NPC not listed is forgotten.
     PassAnswer Tick(double seconds, bool open, SpotPoint hero, std::span<const PassNpc> npcs);
 
     // A frame in which 47 or the NPCs couldn't be read: only the time passes. Whether an open gate may stay open: until
