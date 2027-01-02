@@ -54,8 +54,8 @@ MoneyItemSize MoneyItemSizeOf(uint64_t rid);
 
 const char* MoneyItemSizeName(MoneyItemSize size);
 
-// The amount range of a kind: median and sigma of the log-normal, and the
-// bounds [lo, hi] (out-of-range draws are redrawn).
+// An amount range: median and sigma of the log-normal, and the bounds
+// [lo, hi] (out-of-range draws are redrawn).
 struct LootAmountRange {
     double median;
     double sigma;
