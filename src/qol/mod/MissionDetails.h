@@ -6,10 +6,11 @@
 //
 // The game hides the objective cards and the details together, through a visibility controller whose target is the
 // container of both. In the Freelancer safehouse, at eLoading_SceneAllocated, that target becomes the cards' own
-// container, so the game hides and shows the cards alone. Only then, the details' black backing is made a little
-// taller: with the cards hidden, icons of the screen's background video would touch the details.
+// container, so the game hides and shows the cards alone. If that worked, the details' black backing is made a little
+// taller at eLoading_ScenePlaying: with the cards hidden, icons of the screen's background video would touch the
+// details. Its size goes through the game's property setter, so that the game lays the built screen out again.
 //
-// Nothing is kept or put back: the entities go with the scene. Every engine read and write is guarded.
+// No entity is kept and nothing is put back: the entities go with the scene. Every engine read and write is guarded.
 
 #include "Feature.h"
 
@@ -25,7 +26,8 @@ public:
     void OnStage(ZEntitySceneContext* p_Context, ESceneLoadingStage p_Stage) noexcept override;
 
 private:
-    void LoadingStage(ZEntitySceneContext* p_Context, ESceneLoadingStage p_Stage) const;
+    void LoadingStage(ZEntitySceneContext* p_Context, ESceneLoadingStage p_Stage);
 
     bool m_On = false;
+    bool m_Pointed = false; // this load's controller points at the cards, and the backing is still to do
 };

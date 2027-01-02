@@ -1,5 +1,5 @@
 // Mission details (see MissionDetails.h). Engine reads and writes only through the guarded helpers of EntityWalk.h,
-// EntityReads.h and Guard.h.
+// EntityReads.h and Guard.h, and SafeSizeSet below.
 
 #include "MissionDetails.h"
 
@@ -14,11 +14,16 @@
 #include "Scene.h"
 #include "SceneOf.h"
 
+#include <Glacier/Hash.h>
+#include <Glacier/ZMath.h>
+#include <Glacier/ZObject.h>
+
 #include <array>
 #include <cstddef>
 #include <cstdint>
 #include <string>
 #include <string_view>
+#include <utility>
 #include <vector>
 
 namespace {
@@ -29,10 +34,11 @@ constexpr uint64_t kSharedId = 0xb96c26aa4590d7a3ull;     // UiPrestigeWallConta
 constexpr uint64_t kCardsId = 0x2073cbec81187072ull;      // UiContainer 4: the cards
 constexpr uint64_t kBackingId = 0xf54506f299e428c0ull;    // BackgroundBlack_02: the details' black backing
 
-// The details start 78 units down the screen, scaled by 1.5, and the cards start at 400: the taller backing ends at
-// 78 + 214 x 1.5 = 399, just above them.
+// The details start 78 units down the screen, scaled by 1.5: the taller backing ends at 78 + 215 x 1.5 = 400.5. That
+// covers the video's cut-off row of icons, which ends at about 399.5; the next row starts at about 403.7. The cards
+// start at 400, and half a unit is well under a pixel.
 constexpr float kGameBackingHeight = 200.0f;
-constexpr float kBackingHeight = 214.0f;
+constexpr float kBackingHeight = 215.0f;
 
 // Far more children than the shared container has (2).
 constexpr size_t kMaxChildren = 256;
@@ -136,6 +142,31 @@ StepResult PointAtCards(ZEntityType** p_Controller, ZEntityType** p_Shared, ZEnt
     return {true, fmt::format("the controller's target: {} -> {}", EntityText(p_Shared), EntityText(p_Cards))};
 }
 
+struct SizeSetArgs {
+    ZEntityType** entity;
+    float width, height;
+    bool ok;
+};
+
+// Sets m_vLayoutSize with its change handler, which lays the control and its children out again; a raw write doesn't.
+__declspec(noinline) void SizeSetOf(SizeSetArgs* p_Args) {
+    const SVector2 s_Value(p_Args->width, p_Args->height);
+    p_Args->ok =
+        ZEntityRef(p_Args->entity).SetProperty(Hash::Crc32("m_vLayoutSize"), ZObjectRef::From<SVector2>(s_Value));
+}
+
+__declspec(noinline) DWORD SafeSizeSet(SizeSetArgs* p_Args) {
+    DWORD s_Code = 0;
+
+    __try {
+        SizeSetOf(p_Args);
+    }
+    __except (CaptureCode(GetExceptionCode(), &s_Code)) {
+    }
+
+    return s_Code;
+}
+
 // Makes the details' black backing taller. Returns what it did, or why not.
 std::string GrowBacking(const SubEntityLookup& p_Backing) {
     if (!p_Backing.entity)
@@ -158,8 +189,13 @@ std::string GrowBacking(const SubEntityLookup& p_Backing) {
 
     s_Size[1] = kBackingHeight;
 
-    if (const uint32_t s_Code = WriteEngineBytes(s_Location.address, s_Size.data(), sizeof(s_Size)))
-        return "writing the backing's height: " + FaultText(s_Code);
+    SizeSetArgs s_Args {p_Backing.entity, s_Size[0], s_Size[1], false};
+
+    if (const DWORD s_Code = SafeSizeSet(&s_Args))
+        return "setting the backing's height: " + FaultText(s_Code);
+
+    if (!s_Args.ok)
+        return "setting the backing's height: the game refused it";
 
     std::array<float, 2> s_Back {};
 
@@ -170,22 +206,16 @@ std::string GrowBacking(const SubEntityLookup& p_Backing) {
                        s_Back == s_Size ? "" : " (not what was written)");
 }
 
-} // namespace
-
-void MissionDetails::OnStage(ZEntitySceneContext* p_Context, ESceneLoadingStage p_Stage) noexcept {
-    Contained("mission details", "loading stage", [&] { LoadingStage(p_Context, p_Stage); });
-}
-
-void MissionDetails::LoadingStage(ZEntitySceneContext* p_Context, ESceneLoadingStage p_Stage) const {
-    // No later stage: the game may have hidden the shared container by then, and nothing would show it again.
-    if (p_Stage != ESceneLoadingStage::eLoading_SceneAllocated || !m_On || !p_Context)
-        return;
+// The safehouse brick's root; null in any other scene, or (logged) when the brick isn't loaded.
+ZEntityType** SafehouseRoot(ZEntitySceneContext* p_Context) {
+    if (!p_Context)
+        return nullptr;
 
     const std::string s_Scene = SceneOf(p_Context);
     const std::string_view s_Type = p_Context->m_SceneInitParameters.m_Type.ToStringView();
 
     if (!fr::IsFreelancerScene(s_Type) || fr::IsFreelancerMission(s_Type, s_Scene))
-        return;
+        return nullptr;
 
     const auto& s_Bricks = p_Context->m_aLoadedBricks;
     ZEntityType** s_Root = nullptr;
@@ -195,15 +225,17 @@ void MissionDetails::LoadingStage(ZEntitySceneContext* p_Context, ESceneLoadingS
             s_Root = s_Bricks[i].m_EntityRef.m_pObj;
     }
 
-    if (!s_Root) {
-        LogTo(fr::topics::Safehouse, "mission details: safehouse brick {:016X} not loaded; nothing is changed",
-              fr::kSafehouseBrickRid);
-        return;
-    }
+    if (!s_Root)
+        LogTo(fr::topics::Safehouse, "mission details: safehouse brick {:016X} not loaded", fr::kSafehouseBrickRid);
 
+    return s_Root;
+}
+
+// Looks up the controller and the two containers, and points the controller at the cards.
+StepResult Redirect(ZEntityType** p_Root) {
     std::string s_Missing;
     const auto s_Find = [&](uint64_t p_Id, std::string_view p_Name) {
-        const SubEntityLookup s_Lookup = LookUpSubEntity(s_Root, nullptr, p_Id);
+        const SubEntityLookup s_Lookup = LookUpSubEntity(p_Root, nullptr, p_Id);
 
         if (!s_Lookup.entity)
             s_Missing += fmt::format("; {} {}: {}", p_Name, IdText(p_Id), LookupText(s_Lookup));
@@ -215,18 +247,36 @@ void MissionDetails::LoadingStage(ZEntitySceneContext* p_Context, ESceneLoadingS
     ZEntityType** const s_Shared = s_Find(kSharedId, "the shared container");
     ZEntityType** const s_Cards = s_Find(kCardsId, "the cards");
 
-    if (!s_Missing.empty()) {
-        LogTo(fr::topics::Safehouse, "mission details: not everything was found, so nothing is changed{}", s_Missing);
-        return;
+    if (!s_Missing.empty())
+        return {false, "not everything was found, so nothing is changed" + s_Missing};
+
+    return PointAtCards(s_Controller, s_Shared, s_Cards);
+}
+
+} // namespace
+
+void MissionDetails::OnStage(ZEntitySceneContext* p_Context, ESceneLoadingStage p_Stage) noexcept {
+    Contained("mission details", "loading stage", [&] { LoadingStage(p_Context, p_Stage); });
+}
+
+void MissionDetails::LoadingStage(ZEntitySceneContext* p_Context, ESceneLoadingStage p_Stage) {
+    if (p_Stage == ESceneLoadingStage::eLoading_AssetsLoaded)
+        m_Pointed = false;
+
+    // The controller at no later stage: the game may have hidden the shared container by then, and nothing would show
+    // it again.
+    if (p_Stage == ESceneLoadingStage::eLoading_SceneAllocated && m_On) {
+        if (ZEntityType** const s_Root = SafehouseRoot(p_Context)) {
+            const StepResult s_Pointed = Redirect(s_Root);
+            m_Pointed = s_Pointed.done;
+            LogTo(fr::topics::Safehouse, "mission details: {}", s_Pointed.text);
+        }
     }
 
-    const StepResult s_Pointed = PointAtCards(s_Controller, s_Shared, s_Cards);
-
-    if (!s_Pointed.done) {
-        LogTo(fr::topics::Safehouse, "mission details: {}", s_Pointed.text);
-        return;
+    // The backing once the screen's controls are built.
+    if (p_Stage == ESceneLoadingStage::eLoading_ScenePlaying && std::exchange(m_Pointed, false)) {
+        if (ZEntityType** const s_Root = SafehouseRoot(p_Context))
+            LogTo(fr::topics::Safehouse, "mission details: {}",
+                  GrowBacking(LookUpSubEntity(s_Root, nullptr, kBackingId)));
     }
-
-    const std::string s_Backing = GrowBacking(LookUpSubEntity(s_Root, nullptr, kBackingId));
-    LogTo(fr::topics::Safehouse, "mission details: {}; {}", s_Pointed.text, s_Backing);
 }
