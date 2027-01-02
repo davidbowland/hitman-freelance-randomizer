@@ -100,8 +100,10 @@ if verb == "view":
         print("".join(name + "\n" for name in sorted(os.listdir(assets))), end="")
     elif rest == ["--json", "url", "-q", ".url"]:
         print("https://example.invalid/mods/releases/tag/" + tag)
-    elif rest in (["--json", "name", "-q", ".name"], ["--json", "body", "-q", ".body"]):
-        print(release[rest[1]])
+    elif rest == ["--json", "body", "-q", ".body"]:
+        print(release["body"])
+    elif rest == ["--json", "name,body", "-q", '.name + "\\n" + .body']:
+        print(release["name"] + "\n" + release["body"])
     elif rest:
         unknown()
 elif verb == "download":
@@ -316,6 +318,14 @@ class ReleaseTest(unittest.TestCase):
     def release_info(self, tag):
         return json.loads(read_file(os.path.join(self.root, "releases", tag, "release.json")))
 
+    def set_release_info(self, tag, **changes):
+        write_file(os.path.join(self.root, "releases", tag, "release.json"),
+                   json.dumps({**self.release_info(tag), **changes}))
+
+    def delete_release(self, tag):
+        self.git("--git-dir", self.origin, "tag", "--delete", tag, cwd=self.root)
+        shutil.rmtree(os.path.join(self.root, "releases", tag))
+
     def beta_versions(self):
         """The version beta-channel offers of each mod."""
         beta = self.release("beta-channel")
@@ -472,6 +482,50 @@ class StableTest(ReleaseTest):
         self.assert_succeeds(self.run_release("--stable", sha, OTHERS[0]))
         self.assertEqual(self.release_info("v1.8.0")["name"], f"{player_name(OTHERS[0])} 1.8.0")
 
+    def test_a_mod_whose_named_release_is_gone_can_be_released_instead(self):
+        mod = OTHERS[0]
+        self.seed_release("1.6.0")
+        self.seed_release("1.7.0", carried=[edition for edition in EDITIONS if edition != mod], copied_from="1.6.0")
+        self.delete_release("v1.6.0")
+        sha = self.commit(version="1.8.0")
+        run = self.run_release("--stable", sha, "randomizer")
+        self.assert_fails(run)
+        self.assertIn(f"check {player_name(mod)} too in a new run", run.stdout)
+        self.assertIsNone(self.release("v1.8.0"))
+
+        self.assert_succeeds(self.run_release("--stable", sha, "randomizer", mod))
+        self.assertEqual(self.beta_versions()[mod], "1.8.0")
+
+    def test_a_push_finishes_a_release_whose_missing_manifest_cannot_be_copied(self):
+        sha = self.seed_shared_change()
+        self.assert_succeeds(self.run_release("--stable", sha, "randomizer"))
+        os.remove(os.path.join(self.root, "releases", "v1.8.0", "assets", manifest_name(OTHERS[0])))
+        sha = self.commit(version="1.8.0")  # the first run stopped before its bump
+        self.git("--git-dir", self.origin, "tag", "--force", "v1.8.0", sha, cwd=self.root)
+        self.break_gh(["release", "download", "v1.7.0", "--pattern", manifest_name(OTHERS[0])])
+        run = self.run_release("--stable", sha, "randomizer")
+        self.assert_fails(run)
+        self.assertIn("the next push to main finishes the rest", run.stdout)
+        self.assertNotIn("too in a new run", run.stdout)
+        self.assertEqual(self.main_version(), "1.8.0")
+
+        self.assert_succeeds(self.run_release("--prerelease", self.change()))
+        self.assertEqual(self.main_version(), "1.8.1")
+
+    def test_the_notes_say_when_the_list_of_changes_covers_mods_left_out(self):
+        sentence = "may include changes to mods that aren't in this release"
+        self.seed_release("1.7.0")
+        sha = self.commit(version="1.8.0")
+        self.assert_succeeds(self.run_release("--stable", sha, "randomizer"))
+        self.assertNotIn(sentence, self.release_info("v1.8.0")["body"])
+
+        self.change(OTHERS[0])
+        sha = self.commit(version="1.9.0")
+        self.assert_succeeds(self.run_release("--stable", sha, "randomizer"))
+        ours, generated = self.release_info("v1.9.0")["body"].split("**Full Changelog**")
+        self.assertIn(sentence, ours.split("their own releases:")[1])
+        self.assertNotIn(sentence, generated)
+
     def test_a_missing_or_unknown_choice_publishes_nothing(self):
         sha = self.seed_shared_change()
         before = self.release("beta-channel")
@@ -495,8 +549,23 @@ class StableTest(ReleaseTest):
             with self.subTest(choice=choice):
                 other = self.run_release("--stable", sha, *choice, build=3)
                 self.assert_succeeds(other)
-                self.assertIn("::warning::", other.stdout)
+                warning, = (line for line in other.stdout.splitlines() if line.startswith("::warning::"))
+                kept, offered = warning.split("To release ")
+                self.assertIn("Freelancer Randomizer", kept)
+                self.assertNotIn("Freelancer Randomizer", offered)
+                for edition in set(choice) - {"randomizer"}:
+                    self.assertIn(player_name(edition), offered)
+                self.assertIn("once main says 1.8.1", offered)
+                self.assertIn(warning[len("::warning::"):], self.summary)
                 self.assertEqual((self.release("v1.8.0"), self.release_info("v1.8.0")), (published, info))
+
+    def test_a_rerun_with_fewer_mods_offers_no_other_release(self):
+        sha = self.seed_shared_change()
+        self.assert_succeeds(self.run_release("--stable", sha, *EDITIONS))
+        run = self.run_release("--stable", sha, "randomizer")
+        self.assert_succeeds(run)
+        self.assertIn("::warning::", run.stdout)
+        self.assertNotIn("To release ", run.stdout)
 
     def test_a_rerun_adds_the_manifest_of_a_mod_left_out(self):
         sha = self.seed_shared_change()
@@ -591,8 +660,7 @@ class BetaChannelTest(ReleaseTest):
                 self.assertEqual(self.release("beta-channel")[self.manifest], self.release("v1.7.0")[self.manifest])
 
     def test_a_withdrawn_build_is_replaced(self):
-        self.git("--git-dir", self.origin, "tag", "--delete", "v1.7.1", cwd=self.root)
-        shutil.rmtree(os.path.join(self.root, "releases", "v1.7.1"))
+        self.delete_release("v1.7.1")
         self.assert_succeeds(self.run_release("--stable", self.sha, "randomizer"))
         self.assertEqual(self.beta_versions()[self.mod], "1.7.0")
 
@@ -600,6 +668,22 @@ class BetaChannelTest(ReleaseTest):
         self.set_beta_manifest(built_files(self.mod, "1.7.0", 9)[self.manifest])
         self.assert_succeeds(self.run_release("--stable", self.sha, "randomizer"))
         self.assertEqual(self.release("beta-channel")[self.manifest], self.release("v1.7.0")[self.manifest])
+
+    def test_an_outdated_title_or_description_is_replaced(self):
+        self.assert_succeeds(self.run_release("--stable", self.sha, "randomizer"))
+        current = self.release_info("beta-channel")
+        for outdated in ({"body": "Older words"}, {"name": "Older title"}):
+            with self.subTest(outdated=outdated):
+                self.set_release_info("beta-channel", **outdated)
+                self.assert_succeeds(self.run_release("--stable", self.sha, "randomizer"))
+                self.assertEqual(self.release_info("beta-channel"), current)
+
+    def test_a_description_with_other_line_endings_is_not_edited(self):
+        self.assert_succeeds(self.run_release("--stable", self.sha, "randomizer"))
+        self.set_release_info("beta-channel", body=self.release_info("beta-channel")["body"] + "\r\n")
+        before = self.release_info("beta-channel")
+        self.assert_succeeds(self.run_release("--stable", self.sha, "randomizer"))
+        self.assertEqual(self.release_info("beta-channel"), before)
 
     def test_versions_are_compared_as_numbers(self):
         self.seed_release("1.9.0")

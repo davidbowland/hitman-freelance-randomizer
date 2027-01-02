@@ -351,7 +351,7 @@ Add `--essentials`, `--backup`, or `--footsteps` to `deploy.sh` or `fetch-log.sh
 
 The updater offers a release newer than the build, so fake an older version. After one game start (which writes the `[updates]` section), run `scripts/ini-set.sh freelancerrandomizer.ini updates test_current_version=0.9.0`. The next check treats the build as 0.9.0 and offers the channel's release: click **Update** in the mod's window, or with `auto_update` on, it installs at start-up.
 
-- **Stable** checks the release marked Latest. **Beta** checks `beta-channel`, which has the newest release of each mod, of either kind. Switch in the Settings tab, or with `scripts/ini-set.sh freelancerrandomizer.ini settings update_channel=beta`.
+- **Stable** checks the release marked Latest. **Beta** checks `beta-channel`, which points to each mod's newest build, from either kind of release. Switch in the Settings tab, or with `scripts/ini-set.sh freelancerrandomizer.ini settings update_channel=beta`.
 - To test going back to Stable, set `test_current_version=99.0.0`, start the game on **Beta**, then pick **Stable** in the Settings tab. The newest stable release installs at once, whatever `auto_update` says. The `[updates]` key `go_back_to_stable` is `true` from the pick until the install succeeds, then `false`.
 - The log's `updates:` lines (`scripts/fetch-log.sh`) name the channel and the result.
 - Clear the override afterward (with `0.9.0`, the next start offers or installs that release again; with `99.0.0`, the mod never offers an update): `scripts/ini-set.sh freelancerrandomizer.ini updates test_current_version=`. Reset `update_channel` and `auto_update` too if you changed them.
@@ -378,7 +378,7 @@ A push to `main` also publishes the version `CMakeLists.txt` sets as a pre-relea
 **Release minor** in Actions (Run workflow) publishes the next minor version, `X.Y.0`, as the stable release marked Latest, then commits `X.Y.1`. Check the mods to release: it carries those, whether or not they changed, and stops before committing anything if none is checked. A mod you leave out:
 
 - offers its Stable players no update, because the release gets a copy of its manifest from the last `X.Y.0`. If it has no stable release yet, the release gets no manifest for it;
-- stays on its newest build for Beta players;
+- keeps offering its Beta players the build `beta-channel` already has;
 - is named in the run's summary if its files changed since the last `X.Y.0`, or if it has no stable release yet. Its changes ship the next time it's released.
 
 `beta-channel` never goes back to an older version of a mod, unless the release it names was withdrawn (its tag deleted). Both workflows run `scripts/release.sh`.

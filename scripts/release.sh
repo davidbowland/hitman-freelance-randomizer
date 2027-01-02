@@ -71,7 +71,7 @@ is_newer() {
 }
 
 beta_title="Beta channel"
-beta_notes="The in-game updaters' pointer to the newest release, for players on the Beta update channel. Download the mods from the numbered releases, not from this one."
+beta_notes="The in-game updaters' pointer to each mod's newest build, for players on the Beta update channel. Download the mods from the numbered releases, not from this one."
 
 # Runs a gh command up to 4 times, 5 seconds apart, until it works.
 retry() {
@@ -140,13 +140,16 @@ manifest_version() {
     echo "${named}"
 }
 
+# Creates the beta-channel release if there is none, and corrects its title and notes if they differ from
+# the ones above.
 ensure_beta_channel() {
-    local title
-    if title="$(gh release view beta-channel --json name -q .name 2> /dev/null)"; then
-        # A beta-channel with an older title also has older notes, naming fewer mods.
-        if [ "${title}" != "${beta_title}" ]; then
+    local current
+    if current="$(gh release view beta-channel --json name,body -q '.name + "\n" + .body' 2> /dev/null)"; then
+        # GitHub may return the notes with CRLF line ends; $(...) drops the line ends after the last line.
+        current="$(tr -d '\r' <<< "${current}")"
+        if [ "${current}" != "${beta_title}"$'\n'"${beta_notes}" ]; then
             gh release edit beta-channel --title "${beta_title}" --notes "${beta_notes}" > /dev/null ||
-                echo "::warning::couldn't rename beta-channel to \"${beta_title}\""
+                echo "::warning::couldn't update beta-channel's title and notes"
         fi
         return
     fi
@@ -162,7 +165,8 @@ ensure_beta_channel() {
 # leaves out from the last X.Y.0. A newer version whose tag is gone was withdrawn, so it is replaced. The
 # whole file is compared, not only its version, so the SHA-256 always matches the DLL it names. If the
 # newest release has no <name>, or beta-channel's can't be read, it warns and leaves beta-channel's copy
-# as is. Uploads at most 3 times.
+# as is. Uploads at most 3 times. If they all fail for a pre-release's build, and the next release is a
+# stable one that leaves the mod out, Beta players get that build only with the mod's next release.
 sync_beta_manifest() {
     local name="$1" attempt newest dir listed newest_version beta_version
     for attempt in 0 1 2 3; do
@@ -307,9 +311,11 @@ choose_mods() {
 }
 
 # For a stable release: says which of the mods left out changed since the last X.Y.0, <prev>, or have no
-# stable release yet, in the log and on the run's summary page.
+# stable release yet, in the log and on the run's summary page. Sets left_out_changed to 1 if any changed
+# since <prev>, else to 0.
 report_left_out() {
     local prev="$1" i msg
+    left_out_changed=0
     for i in "${!mod_stems[@]}"; do
         if [ "${carried[$i]}" -eq 1 ]; then
             continue
@@ -318,6 +324,7 @@ report_left_out() {
             msg="${mod_names[$i]} is left out of ${version}, and has no stable release yet."
         elif mod_changed "${i}" "${prev}"; then
             msg="${mod_names[$i]} is left out of ${version}, though its files changed since ${prev}."
+            left_out_changed=1
         else
             continue
         fi
@@ -370,7 +377,7 @@ publish_release() {
                 continue
             fi
             if [ "${kind}" = --stable ]; then
-                echo "::error::couldn't copy ${prev}'s ${mod_manifests[$i]}, so nothing is published; run this again" >&2
+                echo "::error::couldn't copy ${prev}'s ${mod_manifests[$i]} or find the release it names, so nothing is published; run this again. If it keeps failing, check ${mod_names[$i]} too in a new run." >&2
                 exit 1
             fi
             echo "::warning::couldn't copy ${prev}'s ${mod_manifests[$i]}; ${mod_names[$i]} counts as changed"
@@ -398,6 +405,10 @@ publish_release() {
     if [ -n "${others}" ]; then
         notes+=$'\n'"These mods aren't in this release. Download them from their own releases:"$'\n\n'"${others}"
     fi
+    # GitHub's list of changes, which follows these notes, covers every mod.
+    if [ "${kind}" = --stable ] && [ "${left_out_changed}" -eq 1 ]; then
+        notes+=$'\n'"The list of changes below may include changes to mods that aren't in this release."$'\n'
+    fi
     notes+=$'\n'"<!-- release.sh carries:${stems} -->"$'\n'
 
     if [ -n "${prev}" ]; then
@@ -419,7 +430,7 @@ publish_release() {
 # failed, and a stable release's may have named other mods, which gets a warning. A mod it doesn't carry
 # gets <prev>'s manifest, if <prev> has one.
 complete_release() {
-    local tag="$1" prev="$2" stems i name published msg differs=0
+    local tag="$1" prev="$2" stems i name differs=0 published="" unpublished="" msg
     list_files "${tag}"
     stems="$(retry gh release view "${tag}" --json body -q .body)"
     stems="$(tr -d '\r' <<< "${stems}" | sed -n 's/^<!-- release\.sh carries:\(.*\) -->$/\1/p')"
@@ -429,16 +440,26 @@ complete_release() {
     fi
     if [ "${kind}" = --stable ]; then
         for i in "${!mod_stems[@]}"; do
-            published=0
             case "${stems} " in
-                *" ${mod_stems[$i]} "*) published=1 ;;
+                *" ${mod_stems[$i]} "*)
+                    published+="${published:+, }${mod_names[$i]}"
+                    if [ "${carried[$i]}" -eq 0 ]; then
+                        differs=1
+                    fi
+                    ;;
+                *)
+                    if [ "${carried[$i]}" -eq 1 ]; then
+                        unpublished+="${unpublished:+, }${mod_names[$i]}"
+                        differs=1
+                    fi
+                    ;;
             esac
-            if [ "${published}" -ne "${carried[$i]}" ]; then
-                differs=1
-            fi
         done
         if [ "${differs}" -eq 1 ]; then
-            msg="${tag} is already published with${stems}; the mods chosen for this run don't change that."
+            msg="${version} is already published, and its mods can't be changed: ${published}."
+            if [ -n "${unpublished}" ]; then
+                msg+=" To release ${unpublished}, run \"Release minor\" again once main says $(scripts/version.sh --next-patch)."
+            fi
             echo "::warning::${msg}"
             summarize "${msg}"
         fi
@@ -451,7 +472,7 @@ complete_release() {
             *)
                 if ! has_file "${name}" && prev_has_manifest "${i}"; then
                     if ! fetch_carried_manifest "${i}" "${prev}"; then
-                        echo "::error::couldn't copy ${prev}'s ${name} to ${tag}; run this again" >&2
+                        echo "::error::couldn't copy ${prev}'s ${name} to ${tag} or find the release it names; run this again. If it keeps failing, the next push to main finishes the rest without it." >&2
                         exit 1
                     fi
                     missing+=("${work}/carry/${name}")
