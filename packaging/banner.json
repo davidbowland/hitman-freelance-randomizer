@@ -55,16 +55,18 @@
         {
           "name": "banner",
           "size": [1920, 1080],
-          "grid": [2, 2],
+          "grid": [3, 2],
           "box": [700, 250],
           "title_size": 128,
           "tagline_size": 44,
-          "caption_size": 40,
+          "caption_size": 36,
           "shots": [
-            { "file": "suspect-camera-marks-4.jpg", "crop": [160, 136, 1100, 663], "caption": "Looks and tells", "brightness": 1 },
-            { "file": "item-labels-multiple-npcs.jpg", "crop": [170, 184, 700, 481], "caption": "Item labels", "caption_at": "bottom right", "brightness": 1 },
-            { "file": "holstered-long-melee.jpg", "crop": [300, 310, 900, 647], "caption": "Holstered melee", "brightness": 1 },
-            { "file": "unowned-tool-notice-1.jpg", "crop": [740, 475, 1270, 772], "caption": "Unowned items", "brightness": 1 }
+            { "file": "suspect-camera-marks-4.jpg", "crop": [180, 62, 1030, 780], "caption": "Looks and tells", "caption_at": "bottom left", "brightness": 1 },
+            { "file": "walk-through-npc.jpg", "crop": [320, 4, 984, 564], "caption": "No more blocked doorways", "brightness": 1.2 },
+            { "file": "item-labels-multiple-npcs.jpg", "crop": [180, 180, 660, 585], "caption": "Item labels", "caption_at": "bottom right", "brightness": 1 },
+            { "file": "holstered-long-melee.jpg", "crop": [290, 300, 870, 790], "caption": "Holstered melee", "brightness": 1 },
+            { "file": "unowned-tool-notice-1.jpg", "crop": [740, 353, 1270, 800], "caption": "Unowned items", "brightness": 1 },
+            { "file": "legal-keycard.jpg", "crop": [352, 310, 912, 783], "caption": "Legal keycards", "caption_at": "top right", "brightness": 1.15 }
           ]
         },
         {
@@ -72,13 +74,15 @@
           "size": [1300, 372],
           "inset": 30,
           "gap": 4,
-          "grid": [4, 1],
-          "caption_size": 24,
+          "grid": [6, 1],
+          "caption_size": 18,
           "shots": [
-            { "file": "suspect-camera-marks-4.jpg", "crop": [118, 143, 790, 885], "caption": "Suspect tells", "brightness": 1 },
-            { "file": "item-labels-multiple-npcs.jpg", "crop": [180, 140, 570, 613], "caption": "Item labels", "brightness": 1 },
-            { "file": "holstered-long-melee.jpg", "crop": [310, 285, 735, 800], "caption": "Holstered melee", "brightness": 1 },
-            { "file": "unowned-tool-notice-1.jpg", "crop": [907, 397, 1270, 797], "caption": "Unowned items", "brightness": 1 }
+            { "file": "suspect-camera-marks-4.jpg", "crop": [596, 150, 1030, 843], "caption": "Suspect tells", "brightness": 1 },
+            { "file": "walk-through-npc.jpg", "crop": [395, 0, 920, 960], "caption": "No blocked doorways", "brightness": 1.2 },
+            { "file": "item-labels-multiple-npcs.jpg", "crop": [314, 156, 562, 607], "caption": "Item labels", "brightness": 1 },
+            { "file": "holstered-long-melee.jpg", "crop": [390, 285, 680, 815], "caption": "Holstered melee", "brightness": 1 },
+            { "file": "legal-keycard.jpg", "crop": [331, 270, 636, 830], "caption": "Legal keycards", "brightness": 1.15 },
+            { "file": "unowned-tool-notice-1.jpg", "crop": [1000, 397, 1270, 891], "caption": "Unowned items", "brightness": 1 }
           ]
         }
       ]

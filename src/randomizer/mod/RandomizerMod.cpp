@@ -607,6 +607,7 @@ void RandomizerMod::ListStages() {
         &m_Qol.m_DeathPenalty,
         &m_RolesProbe,
         &m_Qol.m_SuspectMarks,
+        &m_Qol.m_NpcPass,
         // After the target pool: reads the pool it left.
         &m_TargetWatch,
         &m_ClientReqs,
@@ -655,6 +656,7 @@ void RandomizerMod::ListClears() {
         &m_Qol.m_DeathPenalty,
         &m_RolesProbe,
         &m_Qol.m_SuspectMarks,
+        &m_Qol.m_NpcPass,
         &m_Qol.m_KeyLegal,
         &m_TargetWatch,
         &m_Effective, // its readers go with the scene
@@ -703,6 +705,7 @@ void RandomizerMod::ListFrames() {
         &m_Qol.m_BackAttach,
         &m_Qol.m_NpcLabels,
         &m_Qol.m_SuspectMarks,
+        &m_Qol.m_NpcPass,
         &m_Qol.m_KeyLegal,
         m_Steps.OnFrame([this](double p_Dt) { FrameChecks(p_Dt); }),
     };
@@ -837,6 +840,7 @@ void RandomizerMod::ListRestores() {
         &m_Qol.m_Coin,
         &m_Qol.m_Fishing,
         &m_Qol.m_ShowdownSelect,
+        &m_Qol.m_NpcPass,
         &m_Qol.m_KeyLegal,
     };
 }

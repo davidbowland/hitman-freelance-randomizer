@@ -42,6 +42,7 @@ inline constexpr SettingGroup Enforcers {"Enforcers", {}};
 inline constexpr SettingGroup Dials {"AI difficulty", {}};
 inline constexpr SettingGroup Senses {"Guard senses", {}};
 inline constexpr SettingGroup SickNpcs {"Sick NPCs", {}};
+inline constexpr SettingGroup Bumping {"Bumping into NPCs", {}};
 // Objectives & money
 inline constexpr SettingGroup ClientReqs {"Common objectives", {}};
 inline constexpr SettingGroup Prestige {"Prestige objectives", {}};

@@ -45,6 +45,7 @@ Every feature is on from the start, except that **Gear slots** starts at 15, whi
 - NPCs sick from emetic poison prefer to throw up where you can kill them
   - Adjust how strongly
 - Lose no merces for deaths you didn't cause
+- Walk through an NPC a moment after you bump into them, so they can't trap you in doorways
 - Passers-by interrupt suppliers less often
 - Keys and keycards are legal to use in any disguise
   - Choose whether picking them up is legal too, or keep the normal game's rules

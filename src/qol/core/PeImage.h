@@ -3,9 +3,10 @@
 // Pure reads of a loaded PE image (the game's exe) through a memory reader:
 // its sections, byte-pattern matches and MSVC RTTI (x64). Used to check the
 // SDK's ZWorldInventory pointer and ZWorldInventory::RequestNewItem pattern
-// before calling them (the briefcase delivery), and to find the live
-// ZWorldInventory by its class when the SDK's pointer is not it. Host-
-// testable with a fake memory.
+// before calling them (the briefcase delivery), to find the live
+// ZWorldInventory by its class when the SDK's pointer is not it, and to find
+// the code behind 47's collision with NPCs and tell his movement by its class
+// (walking through NPCs). Host-testable with a fake memory.
 
 #include <cstddef>
 #include <cstdint>

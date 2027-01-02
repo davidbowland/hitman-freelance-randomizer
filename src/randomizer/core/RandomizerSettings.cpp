@@ -539,6 +539,10 @@ std::vector<SectionRows> Tab() {
                   "sick_spot_kills",
                   "sick_spot_kill_boost",
               }},
+             {&groups::Bumping,
+              {
+                  "walk_past_npcs",
+              }},
          }},
         {&sections::ObjectivesMoney,
          {
@@ -617,9 +621,8 @@ std::vector<SettingOverride> Words() {
         {.key = "check_for_updates", .help = kQolUpdateHelp},
         {.key = "log_ai_difficulty",
          .label = "Log: AI difficulty rolls",
-         .help = "Logs the AI difficulty values, guard senses and footstep ranges the mod rolls for each mission, and "
-                 "where "
-                 "poisoned NPCs go to throw up."},
+         .help = "Logs the AI difficulty values, guard senses and footstep ranges the mod rolls for each mission, "
+                 "where poisoned NPCs go to throw up, and when 47 can walk through the NPCs he bumped into."},
         {.key = "log_missions",
          .label = "Log: level loads and syndicate seeds",
          .help = "Logs each level load (with the bricks the game loads for it), the syndicate seed, which of the mod's "
