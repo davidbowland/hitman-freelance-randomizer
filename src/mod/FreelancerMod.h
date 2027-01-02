@@ -184,6 +184,10 @@ private:
     // "<icon> Freelancer Randomizer": the SDK menu button and the window title.
     const char* WindowTitle() const;
 
+    // Init, after enabled is read and before any other setting is written: the settings new to this player, to the
+    // menu (SettingsMenu::SetNew). Those an update added are saved first, so they stay listed until Got it. With the
+    // mod off, only the saved ones.
+    void InitNewSettings();
     void LoadConfig();
     // update_channel, written as stable when absent; an unknown value is logged and read as Stable. Both the
     // mod-off start-up and LoadConfig read it.
@@ -207,6 +211,13 @@ private:
     void DrawDisclaimer();
     // Render thread: how to turn the mod back on (enabled off).
     void DrawModOffNote();
+    // Render thread: at the top of a pane, for a mod without a Status tab: the mod-off note, or the late-start problem
+    // the Status tab would show. Nothing when neither holds.
+    void DrawStateNotes(const OverlaySnapshot& p_Snapshot);
+    // Render thread: the New tab. Got it empties the list, saves that and goes to the Settings tab.
+    void DrawNewPane(const OverlaySnapshot& p_Snapshot);
+    // Render thread: how many new settings the window has a New tab for (none while paused, when it has no tabs).
+    size_t NewSettingsShown() const { return m_Paused.load() ? 0 : m_SettingsMenu.NewCount(); }
 
     // Asks the mod whether it runs or is paused (Mod::CheckActive) and carries the answer out: at OnEngineInitialized
     // and, when enabled, at the start of every LoadScene, before any of its work. Game thread.
@@ -223,6 +234,8 @@ private:
     static constexpr std::string_view kTestVersionKey = "test_current_version";
     // The [updates] key holding m_GoBackToStable, written only when it changes (SaveGoBack).
     static constexpr std::string_view kGoBackKey = "go_back_to_stable";
+    // The [updates] key holding the settings new to the player until they tap Got it (fr::NewSettingsText).
+    static constexpr std::string_view kNewSettingsKey = "new_settings";
     static constexpr double kUpdateNoticeSeconds = fr::kNoticeCardSeconds;
     struct UpdateShared {
         fr::UpdateStatus status = fr::UpdateStatus::Off;
@@ -362,12 +375,15 @@ private:
     std::mutex m_SnapshotMutex;
     OverlaySnapshot m_Snapshot;
 
-    // The overlay's tabs (Status only in a mod that has one).
-    enum class OverlayPane : uint8_t { Status, Settings, Report };
+    // The overlay's tabs (New only while there are new settings, Status only in a mod that has one).
+    enum class OverlayPane : uint8_t { New, Status, Settings, Report };
 
     bool m_ShowWindow = false; // render thread only
-    // Render thread only: the tab shown. It opens on the first: Settings in a mod without a Status tab.
+    // Render thread only: the tab shown. It opens on Status, or Settings in a mod without a Status tab; in the first
+    // session after an update with new settings, on New.
     OverlayPane m_Pane = OverlayPane::Status;
+    // Render thread only: the window was drawn this session, so m_Pane's start is decided.
+    bool m_WindowDrawn = false;
     TouchScroll m_Window; // render thread only: the overlay window (drag to scroll)
     // Render thread only: a Deck tap reaches ImGui as two clicks.
     fr::Debounce m_MenuButtonDebounce {fr::kTapDebounceSeconds};

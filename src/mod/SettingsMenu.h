@@ -5,7 +5,8 @@
 // stands for its section, fr::SettingGroupIsSection, sits right under the
 // heading; a checklist row folds too), with the ini's current value, a tooltip,
 // a reset per section (two taps), and a mark on values changed since the mod
-// last read the ini.
+// last read the ini. The settings an update added (NewSettings.h) are marked
+// there, and a tab of their own (DrawNew) shows them together.
 // A mod's own parts (such as rows under headings of their own) come from its
 // SettingsMenuExtension. Edits are written at once through the writer (the SDK's
 // settings API, which saves the ini); the mod re-reads the ini at the next scene
@@ -13,6 +14,7 @@
 
 #include "Debounce.h"
 #include "ModSettings.h"
+#include "NewSettings.h"
 
 #include <atomic>
 #include <functional>
@@ -32,6 +34,10 @@ class SettingsMenu;
 class SettingsMenuExtension {
 public:
     virtual ~SettingsMenuExtension() = default;
+    // Once a frame, before any row is drawn.
+    virtual void BeginFrame() {}
+    // The legends of the marks (Mark) these rows have.
+    virtual void DrawLegends(const std::vector<const fr::SettingInfo*>&) const {}
     // Draws a group's rows itself (such as under headings of their own); false: the menu draws them.
     virtual bool DrawGroupRows(SettingsMenu&, const fr::SettingGroup&,
                                const std::vector<const fr::SettingInfo*>& p_Rows) = 0;
@@ -64,6 +70,10 @@ public:
     // At Init, before the first Draw: the mod's parts of the tab (null: none). Not owned.
     void SetExtension(SettingsMenuExtension* p_Extension) { m_Extension = p_Extension; }
 
+    // The settings new to the player, in the mod's order. At Init, before the first Draw; then on the render thread.
+    void SetNew(std::vector<const fr::SettingInfo*> p_New);
+    size_t NewCount() const { return m_New.size(); }
+
     // Game thread: a syndicate was chosen with the changed settings (SettingApplies::NextSyndicate): they wait no
     // longer.
     void SyndicateChosen();
@@ -78,12 +88,15 @@ public:
     // p_Live: the mod reads the ini again at the next scene load (false while
     // the mod is disabled: everything waits for a restart).
     void Draw(bool p_Live); // render thread
+    // Render thread: the New tab: the new settings by group, each with the switches it needs. True when Got it is
+    // tapped: the caller empties the list. p_Live as Draw's.
+    bool DrawNew(bool p_Live);
     // Render thread: the update switches alone (the General rows that apply at once), for a paused Freelancer
     // Essentials' window. p_Live as Draw's.
     void DrawUpdateRows(bool p_Live);
 
-    // Render thread, while Draw runs (for the extension). The text of p_Info this frame (its default when the
-    // ini has none), whether a change to it waits, and Draw's p_Live.
+    // Render thread, while Draw or DrawNew runs (for the extension). The text of p_Info this frame (its default when
+    // the ini has none), whether a change to it waits, and Draw's p_Live.
     std::string FrameValue(const fr::SettingInfo& p_Info) const;
     bool FramePending(const fr::SettingInfo& p_Info) const;
     bool FrameLive() const { return m_FrameLive; }
@@ -106,6 +119,8 @@ public:
 private:
     // Each Draw's start: this frame's copy of the values, Draw's p_Live, and the guard after a drop-down closed.
     void BeginFrame(bool p_Live);
+    // When a change is used, and how to see what a setting does.
+    void DrawTimingNote(bool p_Live);
     void DrawSection(const fr::SettingSection& p_Section);
     // p_Heading: under its own folded header (else always open, as Mod enabled is).
     void DrawGroup(const fr::SettingGroup& p_Group, bool p_Heading);
@@ -127,6 +142,11 @@ private:
     std::mutex m_Mutex;                          // guards the two below
     std::map<std::string, std::string> m_Values; // the ini's text per key, as last read or written
     std::set<std::string> m_Pending;             // keys written and not yet in effect
+
+    // SetNew's settings, and how DrawNew shows them.
+    std::vector<const fr::SettingInfo*> m_New;
+    std::vector<fr::NewSettingGroup> m_NewGroups;
+    bool m_MarkNew = false; // render thread: the rows being drawn mark the new ones (the Settings tab's only)
 
     // Render thread only.
     std::map<std::string, std::string> m_FrameValues;   // m_Values, copied each frame

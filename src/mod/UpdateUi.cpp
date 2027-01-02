@@ -5,6 +5,7 @@
 #include "Edition.h"
 #include "EditionPeers.h"
 #include "ModLog.h"
+#include "NewSettings.h"
 #include "NoticeCardDraw.h"
 #include "OverlayCallout.h"
 #include "OverlayStyle.h"
@@ -151,7 +152,9 @@ void FreelancerMod::DrawUpdateNotice() {
             break;
         case fr::UpdateNotice::Updated:
             DrawNoticeCard(s_Green, ICON_MD_CHECK_CIRCLE, fmt::format("{} updated to {}", s_Name, s_Version),
-                           fmt::format("Press ~ and open {} to see what's new.", s_Name));
+                           fmt::format("Press ~ and open {} to see {}.", s_Name,
+                                       NewSettingsShown() > 0 ? fr::NewSettingsCount(NewSettingsShown())
+                                                              : std::string("what's new")));
             break;
         case fr::UpdateNotice::Attention:
             DrawNoticeCard(s_Amber, ICON_MD_WARNING, fmt::format("{} update needs your attention", s_Name),
@@ -276,6 +279,9 @@ void FreelancerMod::DrawUpdateSection() {
 
             case fr::UpdateSection::JustUpdated:
                 CalloutHeading(s_Color, ICON_MD_CHECK_CIRCLE, fmt::format("Updated to {}", s_Current), p_Width);
+
+                if (const size_t s_New = NewSettingsShown(); s_New > 0)
+                    WrappedText(fmt::format("{}: see the New tab.", fr::NewSettingsCount(s_New)), p_Width);
 
                 if (ImGui::TextLink(fmt::format("What's new in {}", s_Current).c_str()) &&
                     m_UpdateDebounce.Accept(ImGui::GetTime()))

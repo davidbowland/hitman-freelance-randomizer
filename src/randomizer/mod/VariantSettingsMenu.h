@@ -27,6 +27,8 @@ public:
     void SetUnavailable(UnavailableOptions p_Options);
 
     // Render thread (SettingsMenuExtension).
+    void BeginFrame() override;
+    void DrawLegends(const std::vector<const fr::SettingInfo*>& p_Rows) const override;
     bool DrawGroupRows(SettingsMenu& p_Menu, const fr::SettingGroup& p_Group,
                        const std::vector<const fr::SettingInfo*>& p_Rows) override;
     void AfterCommit(SettingsMenu& p_Menu, const fr::SettingInfo& p_Info, const std::string& p_Text) override;
@@ -47,6 +49,5 @@ private:
     UnavailableOptions m_Missing; // SetUnavailable's options
 
     // Render thread only.
-    UnavailableOptions m_MissingNow; // m_Missing, copied once a frame (at the frame's first DrawGroupRows)
-    int m_CopiedFrame = -1;          // the ImGui frame m_MissingNow was copied in
+    UnavailableOptions m_MissingNow; // m_Missing, copied once a frame (BeginFrame)
 };

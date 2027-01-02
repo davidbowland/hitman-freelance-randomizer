@@ -12,6 +12,7 @@
 #include <algorithm>
 #include <cmath>
 #include <cstdint>
+#include <set>
 
 namespace {
 
@@ -113,16 +114,40 @@ bool VariantSettingsMenu::RowMissing(const fr::SettingInfo& p_Info) const {
     return s_Chance && m_MissingNow.contains(std::string(s_Chance->name));
 }
 
-bool VariantSettingsMenu::DrawGroupRows(SettingsMenu& p_Menu, const fr::SettingGroup& p_Group,
-                                        const std::vector<const fr::SettingInfo*>& p_Rows) {
-    // Every row is drawn after its group's DrawGroupRows call, so in any frame that draws a row this
-    // copy comes before the row asks for a mark.
-    if (const int s_Frame = ImGui::GetFrameCount(); s_Frame != m_CopiedFrame) {
-        std::lock_guard s_Lock(m_Mutex);
-        m_MissingNow = m_Missing;
-        m_CopiedFrame = s_Frame;
+void VariantSettingsMenu::BeginFrame() {
+    std::lock_guard s_Lock(m_Mutex);
+    m_MissingNow = m_Missing;
+}
+
+void VariantSettingsMenu::DrawLegends(const std::vector<const fr::SettingInfo*>& p_Rows) const {
+    bool s_NotInShowdowns = false;
+    std::set<fr::FullAvailability> s_Reasons;
+
+    for (const fr::SettingInfo* s_Info : p_Rows) {
+        const fr::VariantOption* s_Option = ChanceOption(*s_Info);
+
+        if (!s_Option)
+            continue;
+
+        s_NotInShowdowns = s_NotInShowdowns || !fr::OfferedInShowdowns(*s_Option);
+
+        if (const auto s_It = m_MissingNow.find(std::string(s_Option->name)); s_It != m_MissingNow.end())
+            s_Reasons.insert(s_It->second);
     }
 
+    if (s_NotInShowdowns)
+        WrappedTextAvail(kNotInShowdownsLegend);
+
+    // Shown, not only in a tooltip: a disabled row's tooltip can't be reached with a controller.
+    for (const fr::FullAvailability s_Why :
+         {fr::FullAvailability::NotBuildable, fr::FullAvailability::NotInstalled, fr::FullAvailability::SwitchedOff}) {
+        if (s_Reasons.contains(s_Why))
+            WrappedTextAvail(UnavailableLegend(s_Why));
+    }
+}
+
+bool VariantSettingsMenu::DrawGroupRows(SettingsMenu& p_Menu, const fr::SettingGroup& p_Group,
+                                        const std::vector<const fr::SettingInfo*>& p_Rows) {
     if (&p_Group != &fr::groups::Variants)
         return false;
 
@@ -169,15 +194,7 @@ void VariantSettingsMenu::DrawVariantPlaces(SettingsMenu& p_Menu, const std::vec
         s_VariantsOn = fr::SettingBoolOr(*s_Switch, p_Menu.FrameValue(*s_Switch));
 
     ImGui::Spacing();
-    WrappedTextAvail(kNotInShowdownsLegend);
-
-    // Shown, not only in a tooltip: a disabled row's tooltip can't be reached with a controller.
-    for (const fr::FullAvailability s_Why :
-         {fr::FullAvailability::NotBuildable, fr::FullAvailability::NotInstalled, fr::FullAvailability::SwitchedOff}) {
-        if (std::any_of(m_MissingNow.begin(), m_MissingNow.end(),
-                        [&](const auto& p_Option) { return p_Option.second == s_Why; }))
-            WrappedTextAvail(UnavailableLegend(s_Why));
-    }
+    DrawLegends(p_Rows);
 
     // Once for all the chance rows, not under each.
     if (!s_VariantsOn && s_Switch) {
