@@ -63,30 +63,8 @@ struct LootAmountRange {
     double hi;
 };
 
-// The ranges. Sigma per kind so the tails fit the bounds (percentiles of the
-// kept draws):
-// - safe: median 3,250, sigma 0.70, [1,500, 10,000]: 1,500
-//   is -1.10 sigma (13.5% redrawn, which lifts the kept median to about
-//   3,500) and 10,000 is +1.61 sigma (5.4% redrawn); p10 1,900, p90 7,000,
-//   about 6% above 8,000;
-// - supply crate: median 1,250, sigma 0.60, [250, 5,000]: a wider sigma so the
-//   low end reaches
-//   toward 250 (-2.68 sigma, 0.4% redrawn; ~6% below 500); 5,000 is +2.31
-//   sigma (1.0% redrawn: a thin tail, ~11% above 2,500, ~1.6% above
-//   4,000); p10 600, p90 2,600;
-// - mule: median 1,200, sigma 0.60, [250, 3,500]: a wider sigma so the low end
-//   reaches toward 250 (-2.61
-//   sigma, 0.4% redrawn; ~7% below 500); 3,500 is +1.78 sigma (3.7% redrawn,
-//   ~8% above 2,500); p10 550, p90 2,350;
-// - bank vault: median 8,000, sigma 0.60, [4,000, 25,000]: twice the floor, so
-//   4,000 is -1.16 sigma (12.4% redrawn, kept median about 8,600) and 25,000
-//   is +1.90 sigma (2.9% redrawn): reachable, but only ~4% of racks pay
-//   more than 20,000 and ~14% more than 15,000; p10 4,900, p90 16,500;
-// - the vault's loose merces: the safe's.
-LootAmountRange LootAmountRangeOf(MoneyKind kind);
-
 // The bounds a player sets per kind (loot_amount_<kind>_min / _max; the
-// defaults are LootAmountRangeOf's lo and hi).
+// defaults are DefaultLootAmountBounds).
 struct LootAmountBounds {
     int32_t min;
     int32_t max;
@@ -99,8 +77,7 @@ struct LootAmountBounds {
 inline constexpr int32_t kMinLootAmount = 50;
 inline constexpr int32_t kMaxLootAmount = 100'000;
 
-// The default bounds of a kind: 1,500-10,000, 250-5,000, 250-3,500,
-// 4,000-25,000 (the vault's loose merces: the safe's).
+// The default bounds of a kind (the vault's loose merces: the safe's).
 LootAmountBounds DefaultLootAmountBounds(MoneyKind kind);
 
 // "safe", "crate", "mule", "vault": the kind in the keys of the settings that hold its range.
@@ -118,13 +95,20 @@ struct LootBoundsFix {
 };
 LootBoundsFix SanitizeLootAmountBounds(int32_t min, int32_t max);
 
-// The range of a kind with these bounds: exactly LootAmountRangeOf(kind) for
-// the default bounds; otherwise the default shape moved onto the new bounds
-// in log space (the median keeps its place between lo and hi, sigma scales
-// with ln(hi / lo)), so the same share of draws is redrawn at each end. Equal
+// Where the log-normal's median sits between the bounds (0 = min, 1 = max).
+// Higher makes every roll tend higher.
+inline constexpr double kLootMedianPlace = 0.30;
+// Sigma as a share of ln(max / min). Higher spreads the rolls out, so more land
+// near both ends of the range; lower keeps them near the median.
+inline constexpr double kLootSpread = 0.40;
+
+// The range with these bounds, the same curve for every kind: at the default
+// bounds about one roll in ten is in the top quarter of the range. Equal
 // bounds give sigma 0 (every amount is the bound). The bounds must be
 // sanitized (SanitizeLootAmountBounds).
-LootAmountRange LootAmountRangeOf(MoneyKind kind, LootAmountBounds bounds);
+LootAmountRange LootAmountRangeOf(LootAmountBounds bounds);
+// The range of a kind's default bounds.
+LootAmountRange LootAmountRangeOf(MoneyKind kind);
 
 // Amounts are multiples of this.
 inline constexpr int64_t kLootAmountStep = 50;
@@ -176,7 +160,7 @@ struct LootAmountRoll {
 // The amount for one item: DrawTruncatedLogNormal over the kind's range, then
 // TruncatedAmount with step kLootAmountStep. Deterministic in its arguments.
 LootAmountRoll RollLootAmount(int32_t seed, std::string_view scene, MoneyKind kind, uint32_t spawnIndex);
-// The same over a given range (LootAmountRangeOf(kind, bounds)).
+// The same over a given range (LootAmountRangeOf(bounds)).
 LootAmountRoll RollLootAmount(int32_t seed, std::string_view scene, MoneyKind kind, uint32_t spawnIndex,
                               const LootAmountRange& range);
 

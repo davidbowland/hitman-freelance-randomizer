@@ -52,21 +52,16 @@ const char* MoneyItemSizeName(MoneyItemSize size) {
     return "?";
 }
 
-LootAmountRange LootAmountRangeOf(MoneyKind kind) {
+LootAmountBounds DefaultLootAmountBounds(MoneyKind kind) {
     switch (kind) {
-        case MoneyKind::Safe: return {3250.0, 0.70, 1500.0, 10000.0};
-        case MoneyKind::Crate: return {1250.0, 0.60, 250.0, 5000.0};
-        case MoneyKind::Mule: return {1200.0, 0.60, 250.0, 3500.0};
-        case MoneyKind::Vault: return {8000.0, 0.60, 4000.0, 25000.0};
-        case MoneyKind::VaultPickup: return LootAmountRangeOf(LootRangeKind(kind));
+        case MoneyKind::Safe: return {2000, 10000};
+        case MoneyKind::Crate: return {750, 5000};
+        case MoneyKind::Mule: return {750, 3500};
+        case MoneyKind::Vault: return {5000, 25000};
+        case MoneyKind::VaultPickup: return DefaultLootAmountBounds(LootRangeKind(kind));
     }
 
-    return {1200.0, 0.60, 250.0, 3500.0};
-}
-
-LootAmountBounds DefaultLootAmountBounds(MoneyKind kind) {
-    const LootAmountRange range = LootAmountRangeOf(kind);
-    return {static_cast<int32_t>(range.lo), static_cast<int32_t>(range.hi)};
+    return {750, 3500};
 }
 
 const char* LootAmountKey(MoneyKind kind) {
@@ -106,23 +101,14 @@ LootBoundsFix SanitizeLootAmountBounds(int32_t min, int32_t max) {
     return fix;
 }
 
-LootAmountRange LootAmountRangeOf(MoneyKind kind, LootAmountBounds bounds) {
-    const LootAmountRange def = LootAmountRangeOf(kind);
-
-    if (bounds == DefaultLootAmountBounds(kind))
-        return def;
-
+LootAmountRange LootAmountRangeOf(LootAmountBounds bounds) {
     const double lo = bounds.min;
     const double hi = bounds.max;
+    return {lo + kLootMedianPlace * (hi - lo), kLootSpread * std::log(hi / lo), lo, hi};
+}
 
-    if (lo >= hi)
-        return {lo, 0.0, lo, hi};
-
-    // Where the median sits between the bounds (log scale), and how wide the bounds are.
-    const double defSpan = std::log(def.hi / def.lo);
-    const double place = std::log(def.median / def.lo) / defSpan;
-    const double span = std::log(hi / lo);
-    return {lo * std::exp(place * span), def.sigma * span / defSpan, lo, hi};
+LootAmountRange LootAmountRangeOf(MoneyKind kind) {
+    return LootAmountRangeOf(DefaultLootAmountBounds(kind));
 }
 
 std::string_view LootAmountStream(MoneyKind kind) {
@@ -201,7 +187,7 @@ LootAmountRoll RollLootAmount(int32_t seed, std::string_view scene, MoneyKind ki
 
 void LootAmountDraws::SetBounds(const std::array<LootAmountBounds, kLootRanges>& bounds) {
     for (size_t i = 0; i < kLootRanges; ++i)
-        m_Ranges[i] = LootAmountRangeOf(static_cast<MoneyKind>(i), bounds[i]);
+        m_Ranges[i] = LootAmountRangeOf(bounds[i]);
 }
 
 const LootAmountRange& LootAmountDraws::RangeOf(MoneyKind kind) const {

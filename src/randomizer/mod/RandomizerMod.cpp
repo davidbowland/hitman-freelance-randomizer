@@ -2120,14 +2120,18 @@ void RandomizerMod::LoadConfig() {
     m_SafeSpots.Configure(s_LogSafeSpots);
     Log("config: log_safe_spots {}", s_LogSafeSpots);
     m_RandomizerConfig.lootAmounts = m_Core.LoadBool("loot_amounts", true);
-    LoadLootBounds(fr::MoneyKind::Vault, m_Core.LoadInt("loot_amount_vault_min", 4000),
-                   m_Core.LoadInt("loot_amount_vault_max", 25000));
-    LoadLootBounds(fr::MoneyKind::Safe, m_Core.LoadInt("loot_amount_safe_min", 1500),
-                   m_Core.LoadInt("loot_amount_safe_max", 10000));
-    LoadLootBounds(fr::MoneyKind::Crate, m_Core.LoadInt("loot_amount_crate_min", 250),
-                   m_Core.LoadInt("loot_amount_crate_max", 5000));
-    LoadLootBounds(fr::MoneyKind::Mule, m_Core.LoadInt("loot_amount_mule_min", 250),
-                   m_Core.LoadInt("loot_amount_mule_max", 3500));
+    LoadLootBounds(fr::MoneyKind::Vault,
+                   m_Core.LoadInt("loot_amount_vault_min", fr::DefaultLootAmountBounds(fr::MoneyKind::Vault).min),
+                   m_Core.LoadInt("loot_amount_vault_max", fr::DefaultLootAmountBounds(fr::MoneyKind::Vault).max));
+    LoadLootBounds(fr::MoneyKind::Safe,
+                   m_Core.LoadInt("loot_amount_safe_min", fr::DefaultLootAmountBounds(fr::MoneyKind::Safe).min),
+                   m_Core.LoadInt("loot_amount_safe_max", fr::DefaultLootAmountBounds(fr::MoneyKind::Safe).max));
+    LoadLootBounds(fr::MoneyKind::Crate,
+                   m_Core.LoadInt("loot_amount_crate_min", fr::DefaultLootAmountBounds(fr::MoneyKind::Crate).min),
+                   m_Core.LoadInt("loot_amount_crate_max", fr::DefaultLootAmountBounds(fr::MoneyKind::Crate).max));
+    LoadLootBounds(fr::MoneyKind::Mule,
+                   m_Core.LoadInt("loot_amount_mule_min", fr::DefaultLootAmountBounds(fr::MoneyKind::Mule).min),
+                   m_Core.LoadInt("loot_amount_mule_max", fr::DefaultLootAmountBounds(fr::MoneyKind::Mule).max));
     m_MoneyItems.Configure(m_RandomizerConfig.lootAmounts, m_RandomizerConfig.lootBounds);
     Log("config: loot_amounts {} (vault {}-{}, safe {}-{}, crate {}-{}, mule {}-{})", m_RandomizerConfig.lootAmounts,
         m_RandomizerConfig.lootBounds[static_cast<size_t>(fr::MoneyKind::Vault)].min,

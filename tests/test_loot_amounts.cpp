@@ -3,12 +3,11 @@
 #include "RandomizerGameIds.h"
 #include "LootAmounts.h"
 #include "ModSettings.h"
+#include "RandomizerConfig.h"
 
 #include <algorithm>
 #include <array>
-#include <cmath>
 #include <cstdint>
-#include <cstdlib>
 #include <map>
 #include <set>
 #include <string>
@@ -38,6 +37,11 @@ std::vector<int32_t> Amounts(fr::MoneyKind kind, size_t n) {
 double Share(const std::vector<int32_t>& amounts, int32_t above) {
     return static_cast<double>(std::count_if(amounts.begin(), amounts.end(), [&](int32_t a) { return a > above; })) /
            static_cast<double>(amounts.size());
+}
+
+// The amount this part of the way from the least to the most.
+int32_t PartOfRange(fr::LootAmountBounds bounds, double part) {
+    return bounds.min + static_cast<int32_t>(part * (bounds.max - bounds.min));
 }
 
 int32_t Median(std::vector<int32_t> amounts) {
@@ -199,71 +203,38 @@ TEST_CASE("loot_amount_items_differ") {
 }
 
 TEST_CASE("loot_amount_shape") {
-    constexpr size_t n = 40'000;
+    struct Expected {
+        fr::MoneyKind kind;
+        double typical; // the median roll
+    };
 
-    // Safe: center ~3,500, a few percent above 8,000, reaching 10,000.
-    const std::vector<int32_t> safe = Amounts(fr::MoneyKind::Safe, n);
-    CHECK(Median(safe) >= 3400);
-    CHECK(Median(safe) <= 3850);
-    CHECK(Share(safe, 8000) >= 0.008);
-    CHECK(Share(safe, 8000) <= 0.12);
-    CHECK(*std::max_element(safe.begin(), safe.end()) >= 9600);
-    CHECK(*std::min_element(safe.begin(), safe.end()) <= 1650);
+    for (const auto& [kind, typical] : {
+             Expected {fr::MoneyKind::Safe, 4450},
+             Expected {fr::MoneyKind::Crate, 2000},
+             Expected {fr::MoneyKind::Mule, 1600},
+             Expected {fr::MoneyKind::Vault, 11100},
+             Expected {fr::MoneyKind::VaultPickup, 4450},
+         }) {
+        CAPTURE(fr::MoneyKindName(kind));
+        const fr::LootAmountBounds bounds = fr::DefaultLootAmountBounds(kind);
+        const std::vector<int32_t> amounts = Amounts(kind, 40'000);
+        CHECK(Median(amounts) == doctest::Approx(typical).epsilon(0.05));
 
-    // Crate: center ~1,250, a thin tail toward 5,000.
-    const std::vector<int32_t> crate = Amounts(fr::MoneyKind::Crate, n);
-    CHECK(Median(crate) >= 1150);
-    CHECK(Median(crate) <= 1350);
-    CHECK(Share(crate, 2500) >= 0.07);
-    CHECK(Share(crate, 2500) <= 0.16);
-    CHECK(Share(crate, 4000) > 0.0);
-    CHECK(Share(crate, 4000) <= 0.03);
-    CHECK(*std::max_element(crate.begin(), crate.end()) >= 4700);
-    CHECK(*std::min_element(crate.begin(), crate.end()) <= 350);
+        // Most rolls are low; about one in ten is in the top quarter of the range.
+        CHECK(Share(amounts, PartOfRange(bounds, 0.5)) >= 0.20);
+        CHECK(Share(amounts, PartOfRange(bounds, 0.5)) <= 0.33);
+        CHECK(Share(amounts, PartOfRange(bounds, 0.75)) >= 0.08);
+        CHECK(Share(amounts, PartOfRange(bounds, 0.75)) <= 0.11);
 
-    // Mule: center ~1,150, a few percent below 500 and above 2,500.
-    const std::vector<int32_t> mule = Amounts(fr::MoneyKind::Mule, n);
-    CHECK(Median(mule) >= 1075);
-    CHECK(Median(mule) <= 1250);
-    CHECK(Share(mule, 2500) >= 0.04);
-    CHECK(Share(mule, 2500) <= 0.12);
-    CHECK(1.0 - Share(mule, 499) >= 0.04);
-    CHECK(1.0 - Share(mule, 499) <= 0.11);
-    CHECK(*std::max_element(mule.begin(), mule.end()) >= 3300);
-    CHECK(*std::min_element(mule.begin(), mule.end()) <= 350);
+        // The rolls reach both ends of the range.
+        CHECK(*std::min_element(amounts.begin(), amounts.end()) <= PartOfRange(bounds, 0.03));
+        CHECK(*std::max_element(amounts.begin(), amounts.end()) >= PartOfRange(bounds, 0.97));
 
-    // Bank vault: center ~8,600, ~4% above 20,000, reaching 25,000, never below 4,000.
-    const std::vector<int32_t> vault = Amounts(fr::MoneyKind::Vault, n);
-    CHECK(Median(vault) >= 8200);
-    CHECK(Median(vault) <= 9000);
-    CHECK(Share(vault, 20000) >= 0.025);
-    CHECK(Share(vault, 20000) <= 0.06);
-    CHECK(Share(vault, 15000) >= 0.10);
-    CHECK(Share(vault, 15000) <= 0.18);
-    CHECK(*std::max_element(vault.begin(), vault.end()) >= 24500);
-    CHECK(*std::min_element(vault.begin(), vault.end()) <= 4200);
-
-    // The vault's loose merces: the safe's shape.
-    const std::vector<int32_t> pickup = Amounts(fr::MoneyKind::VaultPickup, n);
-    CHECK(std::abs(Median(pickup) - Median(safe)) <= 150);
-    CHECK(Share(pickup, 8000) == doctest::Approx(Share(safe, 8000)).epsilon(0.15));
-    CHECK(*std::max_element(pickup.begin(), pickup.end()) >= 9600);
-    CHECK(*std::min_element(pickup.begin(), pickup.end()) <= 1650);
-
-    // No pile-up at the bounds (redrawn, not clamped): the end steps hold no
-    // more than a few times their neighbors.
-    for (const fr::MoneyKind kind : kKinds) {
-        const fr::LootAmountRange range = fr::LootAmountRangeOf(kind);
-        const std::vector<int32_t>& a = kind == fr::MoneyKind::Safe    ? safe
-                                        : kind == fr::MoneyKind::Crate ? crate
-                                        : kind == fr::MoneyKind::Mule  ? mule
-                                        : kind == fr::MoneyKind::Vault ? vault
-                                                                       : pickup;
-        const auto count = [&](int32_t v) { return std::count(a.begin(), a.end(), v); };
-        const auto lo = static_cast<int32_t>(range.lo);
-        const auto hi = static_cast<int32_t>(range.hi);
-        CHECK(count(lo) <= 3 * count(lo + 50) + 5);
-        CHECK(count(hi) <= 3 * count(hi - 50) + 5);
+        // No pile-up at the bounds (redrawn, not clamped): the end steps hold no
+        // more than a few times their neighbors.
+        const auto count = [&](int32_t v) { return std::count(amounts.begin(), amounts.end(), v); };
+        CHECK(count(bounds.min) <= 3 * count(bounds.min + 50) + 5);
+        CHECK(count(bounds.max) <= 3 * count(bounds.max - 50) + 5);
     }
 }
 
@@ -369,6 +340,16 @@ TEST_CASE("loot_amount_key: each kind's key leads to the settings that hold its 
     }
 }
 
+TEST_CASE("loot_amount_bounds: a default config holds each kind's default range") {
+    const fr::RandomizerConfig config;
+
+    for (size_t i = 0; i < fr::kLootRanges; ++i) {
+        const auto kind = static_cast<fr::MoneyKind>(i);
+        CAPTURE(fr::MoneyKindName(kind));
+        CHECK(config.lootBounds[i] == fr::DefaultLootAmountBounds(kind));
+    }
+}
+
 TEST_CASE("loot_amount_bounds: sanitizing clamps and swaps") {
     const fr::LootBoundsFix ok = fr::SanitizeLootAmountBounds(250, 5000);
     CHECK(ok.bounds == fr::LootAmountBounds {250, 5000});
@@ -408,7 +389,7 @@ TEST_CASE("loot_amount_bounds: bounds off the step are rounded, so every amount 
         const fr::LootAmountBounds bounds = fr::SanitizeLootAmountBounds(min, max).bounds;
 
         for (const fr::MoneyKind kind : kKinds) {
-            const fr::LootAmountRange range = fr::LootAmountRangeOf(kind, bounds);
+            const fr::LootAmountRange range = fr::LootAmountRangeOf(bounds);
 
             for (int32_t seed = 0; seed < 200; ++seed) {
                 const int64_t amount = fr::RollLootAmount(seed, "scene_x", kind, 0x1234 + seed, range).amount;
@@ -423,7 +404,7 @@ TEST_CASE("loot_amount_bounds: bounds off the step are rounded, so every amount 
 TEST_CASE("loot_amount_bounds: the default bounds draw exactly as no bounds") {
     for (const fr::MoneyKind kind : kKinds) {
         const fr::LootAmountRange a = fr::LootAmountRangeOf(kind);
-        const fr::LootAmountRange b = fr::LootAmountRangeOf(kind, fr::DefaultLootAmountBounds(kind));
+        const fr::LootAmountRange b = fr::LootAmountRangeOf(fr::DefaultLootAmountBounds(kind));
         CHECK(a.median == b.median);
         CHECK(a.sigma == b.sigma);
         CHECK(a.lo == b.lo);
@@ -436,16 +417,11 @@ TEST_CASE("loot_amount_bounds: the default bounds draw exactly as no bounds") {
 }
 
 TEST_CASE("loot_amount_bounds: other bounds hold every amount and keep the shape") {
-    // Safes at 10,000-60,000: the same place of the median (log scale), the same share redrawn.
-    const fr::LootAmountRange def = fr::LootAmountRangeOf(fr::MoneyKind::Safe);
-    const fr::LootAmountRange wide = fr::LootAmountRangeOf(fr::MoneyKind::Safe, {10000, 60000});
+    const fr::LootAmountRange wide = fr::LootAmountRangeOf({10000, 60000});
     CHECK(wide.lo == 10000.0);
     CHECK(wide.hi == 60000.0);
     CHECK(wide.median > 10000.0);
     CHECK(wide.median < 60000.0);
-    CHECK(std::log(wide.median / wide.lo) / std::log(wide.hi / wide.lo) ==
-          doctest::Approx(std::log(def.median / def.lo) / std::log(def.hi / def.lo)));
-    CHECK((std::log(wide.lo / wide.median) / wide.sigma) == doctest::Approx(std::log(def.lo / def.median) / def.sigma));
 
     std::set<int32_t> distinct;
 
@@ -459,15 +435,35 @@ TEST_CASE("loot_amount_bounds: other bounds hold every amount and keep the shape
 
     CHECK(distinct.size() > 100);
 
+    // Every kind with a range of its own rolls the same curve there: about one in ten in the top quarter.
+    fr::LootAmountDraws draws;
+    draws.SetBounds({{{10000, 60000}, {10000, 60000}, {10000, 60000}, {10000, 60000}}});
+    std::vector<int32_t> typical;
+
+    for (const fr::MoneyKind kind : kKinds) {
+        CAPTURE(fr::MoneyKindName(kind));
+        std::vector<int32_t> amounts;
+
+        for (int i = 0; i < 20'000; ++i)
+            amounts.push_back(draws.Next(77, kScene, kind).roll.amount);
+
+        CHECK(Share(amounts, 47'500) >= 0.08);
+        CHECK(Share(amounts, 47'500) <= 0.13);
+        typical.push_back(Median(amounts));
+    }
+
+    const auto [least, most] = std::minmax_element(typical.begin(), typical.end());
+    CHECK(*most <= *least * 1.05);
+
     // Equal bounds: always that amount.
-    const fr::LootAmountRange fixed = fr::LootAmountRangeOf(fr::MoneyKind::Mule, {2000, 2000});
+    const fr::LootAmountRange fixed = fr::LootAmountRangeOf({2000, 2000});
     CHECK(fixed.sigma == 0.0);
 
     for (uint32_t i = 0; i < 50; ++i)
         CHECK(fr::RollLootAmount(5, kScene, fr::MoneyKind::Mule, i, fixed).amount == 2000);
 
     // A bound off the step: amounts stay inside it, in steps of 50.
-    const fr::LootAmountRange odd = fr::LootAmountRangeOf(fr::MoneyKind::Crate, {275, 1025});
+    const fr::LootAmountRange odd = fr::LootAmountRangeOf({275, 1025});
 
     for (uint32_t i = 0; i < 500; ++i) {
         const int32_t amount = fr::RollLootAmount(9, kScene, fr::MoneyKind::Crate, i, odd).amount;

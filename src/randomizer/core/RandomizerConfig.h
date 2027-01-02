@@ -61,7 +61,7 @@ struct RandomizerConfig {
     bool lootAmounts = true;
     // Each range's least and most amount (loot_amount_<kind>_min / _max), by
     // fr::LootRangeKind: safe, crate, mule, vault (fr::DefaultLootAmountBounds).
-    std::array<LootAmountBounds, kLootRanges> lootBounds {{{1500, 10000}, {250, 5000}, {250, 3500}, {4000, 25000}}};
+    std::array<LootAmountBounds, kLootRanges> lootBounds {{{2000, 10000}, {750, 5000}, {750, 3500}, {5000, 25000}}};
     // Crate items (crate_items, crate_all_tools_chance, crate_merces_chance, crate_items_unloaded,
     // crate_even_boxes, crate_level_items): each supply crate's contents planned by the mod: a gun
     // crate, a tool crate, a merces crate or a regular crate of the map's
