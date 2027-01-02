@@ -108,3 +108,5 @@ To update by hand, repeat installation steps 2 and 3.
 Freelancer Essentials is free software under the GNU General Public License, version 3 (see [LICENSE](https://github.com/davidbowland/hitman-freelance-randomizer/blob/main/LICENSE)).
 
 Freelancer Essentials is fan-made and not affiliated with or endorsed by IO Interactive A/S. HITMAN is IO Interactive's trademark. You install and use it of your own free will and at your own risk, with no warranty of any kind.
+
+Thanks to yuyuyuyuyu4 for suggesting gear slots, and to ult1matumm for suggesting that gear be put away after missions, that the showdown be selected automatically, and that mission details stay visible after you pick a prestige objective.
