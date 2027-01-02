@@ -20,6 +20,7 @@
 #include "MaceConceal.h"
 #include "MeetingWatch.h"
 #include "MeleeHolster.h"
+#include "MissionDetails.h"
 #include "NpcItemLabels.h"
 #include "NpcPassGate.h"
 #include "PickupNoticeShow.h"
@@ -91,6 +92,7 @@ public:
     CrateCoinFix m_CrateCoin;        // the supply crate's Outstanding Service coin (supply_crate_coin)
     FishingSpot m_Fishing {m_Repo};  // safehouse fishing script (fishing_script)
     ShowdownSelect m_ShowdownSelect; // the showdown selected once it's the only mission left (showdown_auto_select)
+    MissionDetails m_MissionDetails; // mission details kept after a prestige objective pick (mission_details_stay)
     PickupNoticeShow m_PickupNotice; // "UNOWNED WEAPON/TOOL" over the item's name on a new pickup (pickup_notice)
     // Labels over nearby NPCs naming the items they carry that the player could keep but does not own
     // (npc_item_labels; every item with probe_npc_item_labels_all); judged by m_Ownership.

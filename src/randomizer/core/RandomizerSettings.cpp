@@ -581,6 +581,7 @@ std::vector<SectionRows> Tab() {
               {
                   "safehouse_coin",
                   "supply_crate_coin",
+                  "mission_details_stay",
                   "fishing_script",
                   "put_gear_away",
               }},

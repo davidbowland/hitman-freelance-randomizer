@@ -130,6 +130,10 @@ constexpr std::array kRows = {
         "The Outstanding Service coin can turn up in the safehouse's supply crate in any syndicate. Off: it turns up "
         "in only one, so in the others the crate opens empty once the coin is all you're missing.",
         T::Bool, "true", 0, 0, 0, false, {}, {}, {}, {}},
+    SettingInfo {"mission_details_stay", &groups::Safehouse, "Keep mission details on the safehouse screen",
+        "The big screen in the safehouse shows how many targets, safes, couriers and suppliers the mission has. In the "
+        "normal game they disappear when you pick a prestige objective. On: they stay.",
+        T::Bool, "true", 0, 0, 0, false, {}, {}, {}, {}},
     SettingInfo {"fishing_script", &groups::Safehouse, "Scripted fishing catches",
         "In the safehouse, your first catch is a fish, the second the fishing line, the third the pirate saber; "
         "later catches are random. The order starts over on every safehouse visit.",
@@ -155,9 +159,11 @@ constexpr std::array kRows = {
     SettingInfo {"log_prestige_cards", &groups::Logs, "Log: Arrange Meeting fix",
         "Logs what the Arrange Meeting fix sees and does.",
         T::Bool, "true", 0, 0, 0, false, {}, {}, {}, {}},
-    SettingInfo {"log_safehouse", &groups::Logs, "Log: safehouse coin, crate, fishing, gear slots and showdown",
-        "Logs where the bird's nest coin appears, whether the supply crate's coin was fixed, each fishing catch, the "
-        "gear slots the mod sets, the showdown it selects and why any of them was left as the game made it.",
+    SettingInfo {"log_safehouse", &groups::Logs,
+        "Log: safehouse mission details, coins, fishing, gear slots and showdown",
+        "Logs whether the mission details stay on the safehouse screen, where the bird's nest coin appears, whether "
+        "the supply crate's coin was fixed, each fishing catch, the gear slots the mod sets, the showdown it selects "
+        "and why any of them was left as the game made it.",
         T::Bool, "true", 0, 0, 0, false, {}, {}, {}, {}},
     SettingInfo {"log_supplier_crates", &groups::Logs, "Log: supplier zone",
         "Logs each supplier zone the mod makes small.",
@@ -212,6 +218,7 @@ constexpr std::array kStarts = {
     Start {"key_legality", +[](const QolConfig& c) { return c.keyLegality; }},
     Start {"safehouse_coin", +[](const QolConfig& c) { return SettingText(c.safehouseCoin); }},
     Start {"supply_crate_coin", +[](const QolConfig& c) { return SettingText(c.supplyCrateCoin); }},
+    Start {"mission_details_stay", +[](const QolConfig& c) { return SettingText(c.missionDetailsStay); }},
     Start {"fishing_script", +[](const QolConfig& c) { return SettingText(c.fishingScript); }},
     Start {"put_gear_away", +[](const QolConfig& c) { return c.putGearAway; }},
     Start {"gear_slots", +[](const QolConfig& c) { return SettingText(c.gearSlots); }},

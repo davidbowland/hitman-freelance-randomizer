@@ -599,6 +599,7 @@ void RandomizerMod::ListStages() {
         &m_Qol.m_CrateCoin,
         &m_Qol.m_Fishing,
         &m_Qol.m_ShowdownSelect,
+        &m_Qol.m_MissionDetails,
         m_Steps.OnStage([this](ZEntitySceneContext* p_Context, Stage p_Stage) {
             m_Investigations.OnLoadingStage(p_Stage, p_Context, m_Core.IsMission(), m_SceneSeed);
         }),
@@ -2153,14 +2154,10 @@ void RandomizerMod::LoadConfig() {
     m_SafeSpots.Configure(s_LogSafeSpots);
     Log("config: log_safe_spots {}", s_LogSafeSpots);
     m_RandomizerConfig.lootAmounts = m_Core.LoadBool("loot_amounts", true);
-    LoadLootBounds(fr::MoneyKind::Vault, m_Core.LoadInt("loot_amount_vault_min", 4000),
-                   m_Core.LoadInt("loot_amount_vault_max", 25000));
-    LoadLootBounds(fr::MoneyKind::Safe, m_Core.LoadInt("loot_amount_safe_min", 1500),
-                   m_Core.LoadInt("loot_amount_safe_max", 10000));
-    LoadLootBounds(fr::MoneyKind::Crate, m_Core.LoadInt("loot_amount_crate_min", 250),
-                   m_Core.LoadInt("loot_amount_crate_max", 5000));
-    LoadLootBounds(fr::MoneyKind::Mule, m_Core.LoadInt("loot_amount_mule_min", 250),
-                   m_Core.LoadInt("loot_amount_mule_max", 3500));
+    LoadLootBounds(fr::MoneyKind::Vault);
+    LoadLootBounds(fr::MoneyKind::Safe);
+    LoadLootBounds(fr::MoneyKind::Crate);
+    LoadLootBounds(fr::MoneyKind::Mule);
     m_MoneyItems.Configure(m_RandomizerConfig.lootAmounts, m_RandomizerConfig.lootBounds);
     Log("config: loot_amounts {} (vault {}-{}, safe {}-{}, crate {}-{}, mule {}-{})", m_RandomizerConfig.lootAmounts,
         m_RandomizerConfig.lootBounds[static_cast<size_t>(fr::MoneyKind::Vault)].min,
@@ -2327,8 +2324,12 @@ void RandomizerMod::LoadConfig() {
 // One kind's loot_amount_<kind>_min / _max into m_RandomizerConfig.lootBounds: rounded
 // to the amount step and swapped when min > max (logged). Both are in the
 // settable range already, as their rows are.
-void RandomizerMod::LoadLootBounds(fr::MoneyKind p_Kind, int32_t p_Min, int32_t p_Max) {
-    const fr::LootBoundsFix s_Fix = fr::SanitizeLootAmountBounds(p_Min, p_Max);
+void RandomizerMod::LoadLootBounds(fr::MoneyKind p_Kind) {
+    const std::string s_Key = fmt::format("loot_amount_{}", fr::LootAmountKey(p_Kind));
+    const fr::LootAmountBounds s_Default = fr::DefaultLootAmountBounds(p_Kind);
+    const int32_t s_Min = m_Core.LoadInt(s_Key + "_min", s_Default.min);
+    const int32_t s_Max = m_Core.LoadInt(s_Key + "_max", s_Default.max);
+    const fr::LootBoundsFix s_Fix = fr::SanitizeLootAmountBounds(s_Min, s_Max);
     m_RandomizerConfig.lootBounds[static_cast<size_t>(p_Kind)] = s_Fix.bounds;
 
     if (!s_Fix.rounded && !s_Fix.swapped)
@@ -2343,8 +2344,8 @@ void RandomizerMod::LoadLootBounds(fr::MoneyKind p_Kind, int32_t p_Min, int32_t 
     if (s_Fix.swapped)
         s_Add("the least was above the most: swapped");
 
-    Log("settings: loot_amount_{0}_min {1} / loot_amount_{0}_max {2} used as {3} / {4} ({5})",
-        fr::LootAmountKey(p_Kind), p_Min, p_Max, s_Fix.bounds.min, s_Fix.bounds.max, s_Why);
+    Log("settings: {0}_min {1} / {0}_max {2} used as {3} / {4} ({5})", s_Key, s_Min, s_Max, s_Fix.bounds.min,
+        s_Fix.bounds.max, s_Why);
 }
 
 void RandomizerMod::ClearTooLongExclude(std::string_view p_Key, std::string_view p_Saved, std::set<int32_t>& p_Ids,

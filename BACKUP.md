@@ -6,8 +6,6 @@ A [ZHMModSDK](https://github.com/OrfeasZ/ZHMModSDK) mod for HITMAN World of Assa
 
 When a guard radios in a noise and never reports back, another guard may come to check on him. One-click updater included, so you're always current.
 
-Backup Investigations does one thing [Freelancer Randomizer](https://github.com/davidbowland/hitman-freelance-randomizer) also does. If you run both, Freelancer Randomizer handles Freelancer and this mod handles the rest.
-
 ## Features
 
 - Take down a guard after he radios in a noise, and backup may come
@@ -35,12 +33,6 @@ It never runs in elusive targets, sniper missions, player-made contracts, or any
 
 Works on Windows, and on Linux and the Steam Deck through Proton.
 
-### With Freelancer Randomizer
-
-You can run both. While Freelancer Randomizer is on, it handles Freelancer with its own settings, whatever **Freelancer** says under **Where it works**. Backup Investigations keeps running in the other places you chose.
-
-Your settings live in one mod at a time. Turn Backup Investigations off (its **Mod enabled**, or the SDK's mod list), and at the next game start Freelancer Randomizer copies the Backup Investigations settings you changed.
-
 ### Updating
 
 Backup Investigations checks for updates when the game starts. Install them with one click in its menu, or turn on automatic updates.
@@ -66,7 +58,6 @@ To update by hand, repeat installation steps 2 and 3.
 - **Reporting a bug**: press `~`, click **Backup Investigations**, and open **Report a bug**. Pick when it happened (the zip holds the mod's log from that time), click **Create bug report file**, then **Open folder** and **Open GitHub bug form**, and drag the zip from the folder into **Logs**. Do it before you start the game again. After two more launches, the session with the bug is gone. Bug reports on GitHub are public. The zip tries to leave out personal details such as your username and account IDs, but check the files before you upload them.
   - Can't use the tab? [Fill in the bug report form](https://github.com/davidbowland/hitman-freelance-randomizer/issues/new?template=bug_report.yml), choose **Backup Investigations**, and attach both logs. They hold file paths, so check them before you share them.
 - **The mod does nothing**: restart the game after turning it on in the SDK's mod list. The same goes for **Mod enabled** in the Settings tab. If it still does nothing, check **Where it works** for the kind of mission you're playing.
-- **The Settings tab says "Paused"**: Freelancer Randomizer is on, and **Freelancer** is the only place you chose. Turn on **Campaign** or **Escalations** to use Backup Investigations there.
 - **Backup didn't come**: it's a matter of chance, unless you set **Backup chance** to 100%. Take the guard down after his radio call, while he's still checking.
 - **`BackupInvestigations.dll.old`**: the version an update replaced. Backup Investigations deletes it at the next game start.
 - **Settings file**: `Retail/mods/backupinvestigations.ini`.

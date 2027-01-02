@@ -255,8 +255,8 @@ TEST_CASE("settings table: every group is in a section, the sections in the tab'
 
         CHECK(fr::SettingGroupIsSection(mod, fr::groups::General));
 
-        // Safehouse's one group, "Coin, crate, fishing and gear": a fold-out in the Randomizer, right under the section
-        // in Essentials.
+        // Safehouse's one group, "Mission details, coins, fishing and gear": a fold-out in the Randomizer, right under
+        // the section in Essentials.
         if (!fr::IsSmallEdition(e)) {
             CHECK(fr::SettingSectionGroups(mod, fr::sections::Safehouse) ==
                   std::vector<const fr::SettingGroup*> {&fr::groups::Safehouse});
@@ -1149,6 +1149,7 @@ TEST_CASE("settings table: Essentials' rows, in the order its tab shows them") {
                                                                             "key_legality",
                                                                             "safehouse_coin",
                                                                             "supply_crate_coin",
+                                                                            "mission_details_stay",
                                                                             "fishing_script",
                                                                             "put_gear_away",
                                                                             "gear_slots",
