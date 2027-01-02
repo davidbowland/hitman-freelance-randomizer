@@ -1,5 +1,5 @@
-// Keys and keycards, always legal (see KeyLegal.h). Engine reads and writes only through the guarded helpers of
-// EntityWalk.h and EntityReads.h.
+// Keys and keycards, legal in any disguise as key_legality says (see KeyLegal.h). Engine reads and writes only through
+// the guarded helpers of EntityWalk.h and EntityReads.h.
 
 #include "KeyLegal.h"
 
@@ -43,7 +43,7 @@ enum class Result {
 
 struct Outcome {
     Result result = Result::Incomplete;
-    ZEntityType** illegal = nullptr; // with MadeLegal: the ZIllegalActionEntity and its sub-entity id
+    ZEntityType** illegalAction = nullptr; // with MadeLegal: the ZIllegalActionEntity and its sub-entity id
     uint64_t id = 0;
     std::string why {}; // with Incomplete and Failed
 };
@@ -88,7 +88,7 @@ Outcome MakeLegal(ZEntityType** p_Illegal) {
                                    s_Code ? FaultText(s_Code) : std::string(s_Ok ? "accepted" : "refused"),
                                    FlagText(s_After))};
 
-    return {.result = Result::MadeLegal, .illegal = p_Illegal, .id = s_Check.id};
+    return {.result = Result::MadeLegal, .illegalAction = p_Illegal, .id = s_Check.id};
 }
 
 // The action p_Action of a reader or an item core, made legal.
@@ -111,7 +111,7 @@ Outcome MakeActionLegal(const Node& p_Owner, uint64_t p_Action) {
 
         const SubEntityLookup s_Next = LookUpSubEntity(s_At.entity, s_At.factory, s_Step->id);
 
-        if (!s_Step->illegal) {
+        if (!s_Step->isIllegalAction) {
             s_At = s_Next;
             continue;
         }
@@ -223,7 +223,7 @@ void KeyLegal::WalkReaders(ZEntitySceneContext* p_Context) {
             switch (s_Outcome.result) {
                 case Result::MadeLegal:
                     ++s_Made;
-                    Add({.illegal = s_Outcome.illegal, .id = s_Outcome.id});
+                    Add({.illegalAction = s_Outcome.illegalAction, .id = s_Outcome.id});
                     break;
                 case Result::AlreadyLegal: ++s_Already; break;
                 case Result::Incomplete:
@@ -277,7 +277,9 @@ bool KeyLegal::TryKey(const Key& p_Key, std::string* p_Why) {
     Outcome s_Outcome = MakeActionLegal(s_Core, fr::kItemPickupId);
 
     switch (s_Outcome.result) {
-        case Result::MadeLegal: Add({.illegal = s_Outcome.illegal, .id = s_Outcome.id, .key = s_Key}); break;
+        case Result::MadeLegal:
+            Add({.illegalAction = s_Outcome.illegalAction, .id = s_Outcome.id, .key = s_Key});
+            break;
         case Result::AlreadyLegal:
             if (NoteAlreadyLegal(s_Key))
                 LogTo(fr::topics::Missions, "key legality: key {:016X}: already legal to pick up when activated",
@@ -334,7 +336,9 @@ void KeyLegal::Queue(const Key& p_Key) {
 void KeyLegal::Add(Record p_Record) {
     std::lock_guard s_Lock(m_Mutex);
 
-    // The scene was cleared meanwhile: the entity goes with it.
+    // Disarmed since the write. After a scene clear, the entity goes with the scene. In the unlikely case that Restore
+    // (an unload, or Essentials pausing as another scene loads) ran in between, it didn't know of this action, which
+    // stays legal until the scene goes.
     if (m_SceneMode.load(std::memory_order_relaxed) == fr::KeyLegality::Off)
         return;
 
@@ -343,7 +347,7 @@ void KeyLegal::Add(Record p_Record) {
 
     // Recorded before: the game set the flag again, or freed that entity and made this one at its address.
     const auto s_Same = std::find_if(m_Records.begin(), m_Records.end(), [&p_Record](const Record& p_Known) {
-        return p_Known.illegal == p_Record.illegal;
+        return p_Known.illegalAction == p_Record.illegalAction;
     });
 
     if (s_Same != m_Records.end())
@@ -431,7 +435,7 @@ void KeyLegal::LogNewKeys() {
         std::lock_guard s_Lock(m_Mutex);
 
         for (Record& s_Known : m_Records) {
-            if (s_Known.illegal == s_Record.illegal && s_Known.key.entity == s_Record.key.entity)
+            if (s_Known.illegalAction == s_Record.illegalAction && s_Known.key.entity == s_Record.key.entity)
                 s_Known.item = s_Item;
         }
     }
@@ -485,15 +489,15 @@ void KeyLegal::Restore(const char* p_When) noexcept {
 
             // Every ZIllegalActionEntity of these actions has the same id, so a key's own blueprint is checked too: its
             // address may hold another item by now.
-            if (CheckEntityClass(s_Record.illegal, kIllegalClass, &s_Check) || !s_Check.matches ||
-                s_Check.id != s_Record.id || ReadBoolProperty(s_Record.illegal, kIllegalFlag) != false ||
+            if (CheckEntityClass(s_Record.illegalAction, kIllegalClass, &s_Check) || !s_Check.matches ||
+                s_Check.id != s_Record.id || ReadBoolProperty(s_Record.illegalAction, kIllegalFlag) != false ||
                 (s_Record.key.entity &&
                  (ReadBlueprintRid(s_Record.key.entity, &s_Rid) || s_Rid != s_Record.key.blueprint)))
                 continue;
 
             bool s_Ok = false;
-            WriteBoolProperty(s_Record.illegal, kIllegalFlag, true, &s_Ok);
-            s_Restored += ReadBoolProperty(s_Record.illegal, kIllegalFlag) == true ? 1 : 0;
+            WriteBoolProperty(s_Record.illegalAction, kIllegalFlag, true, &s_Ok);
+            s_Restored += ReadBoolProperty(s_Record.illegalAction, kIllegalFlag) == true ? 1 : 0;
         }
 
         if (!s_Records.empty())

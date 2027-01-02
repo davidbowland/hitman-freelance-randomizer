@@ -25,7 +25,7 @@ std::optional<size_t> StepsToIllegalAction(std::initializer_list<uint64_t> p_Blu
 
         ++steps;
 
-        if (step->illegal)
+        if (step->isIllegalAction)
             return steps;
     }
 

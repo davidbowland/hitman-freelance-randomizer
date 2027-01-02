@@ -1,7 +1,7 @@
 #pragma once
 
-// Keys and keycards, always legal (key_legality; the pure part is qol/core/KeyLegality.h). In Freelancer missions, the
-// ZIllegalActionEntity of each action gets m_bIsIllegal = false:
+// Keys and keycards, legal in any disguise as key_legality says (the pure part is qol/core/KeyLegality.h). In
+// Freelancer missions, the ZIllegalActionEntity of each action gets m_bIsIllegal = false:
 // - "use" and "pickup_and_use": both swipe actions of every keycard reader, found by one walk of the loaded bricks at
 //   eLoading_ScenePlaying.
 // - "pickup_and_use": the pickup action of each key the game makes illegal to pick up, as the game activates the key.
@@ -73,11 +73,11 @@ private:
 
     // An action this made legal.
     struct Record {
-        ZEntityType** illegal = nullptr; // its ZIllegalActionEntity
-        uint64_t id = 0;                 // that entity's sub-entity id
-        Key key {};                      // for a pickup; no entity for a reader's swipe
-        std::optional<fr::Guid> item {}; // the key's repository id, once read
-        bool logged = false;             // a key's line was written
+        ZEntityType** illegalAction = nullptr; // its ZIllegalActionEntity
+        uint64_t id = 0;                       // that entity's sub-entity id
+        Key key {};                            // for a pickup; no entity for a reader's swipe
+        std::optional<fr::Guid> item {};       // the key's repository id, once read
+        bool logged = false;                   // a key's line was written
     };
 
     void StartScene(ZEntitySceneContext* p_Context);

@@ -623,7 +623,7 @@ std::vector<SettingOverride> Words() {
         {.key = "log_missions",
          .label = "Log: level loads and syndicate seeds",
          .help = "Logs each level load (with the bricks the game loads for it), the syndicate seed, which of the mod's "
-                 "features run in it, and the keys and keycards made legal."},
+                 "features run in it, and the keycard readers and keys made legal."},
         {.key = "footsteps_walk_range",
          .help = "How far away guards hear 47 walking, before each mission's random change.",
          .parent = "footsteps"},

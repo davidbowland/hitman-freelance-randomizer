@@ -1,7 +1,8 @@
 #pragma once
 
-// Keys and keycards, always legal (key_legality): the pure part (qol/mod/KeyLegal.h does the engine's part). What the
-// setting says, which items are keys the game makes illegal to pick up, and where an action's legality is kept.
+// Keys and keycards, legal in any disguise as key_legality says: the pure part (qol/mod/KeyLegal.h does the engine's
+// part). What the setting says, which items are keys the game makes illegal to pick up, and where an action's legality
+// is kept.
 //
 // Every action on an object has a ZIllegalActionEntity; with its m_bIsIllegal false, the action is legal to witnesses.
 // It is reached by sub-entity ids, each looked up in the one before:
@@ -38,13 +39,13 @@ inline constexpr uint64_t kItemPickupId = 0x40c3c15dcfeff8d9ull;
 // one of these blueprints.
 bool IsIllegalKeyBlueprint(uint64_t blueprint);
 
-// All of them, ascending.
+// All of them, ascending (for the tests).
 std::span<const uint64_t> IllegalKeyBlueprints();
 
 // Where to look next inside an interaction.
 struct InteractionStep {
-    uint64_t id;  // the sub-entity to look up in it
-    bool illegal; // that is the ZIllegalActionEntity; false: another interaction, one step further in
+    uint64_t id;          // the sub-entity to look up in it
+    bool isIllegalAction; // that is the ZIllegalActionEntity; false: another interaction, one step further in
 };
 
 // The step from an interaction with this blueprint. inner: it was itself reached from another interaction. Empty for an
