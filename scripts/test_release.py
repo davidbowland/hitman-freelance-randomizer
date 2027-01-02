@@ -452,7 +452,9 @@ class StableTest(ReleaseTest):
         published = self.release("v1.8.0")
         self.assertEqual(set(published), {*built_files("randomizer", "1.8.0", 2),
                                           *(manifest_name(edition) for edition in OTHERS[:-1])})
-        self.assertNotIn(player_name(unreleased), self.release_info("v1.8.0")["body"])
+        notes = self.release_info("v1.8.0")["body"]
+        self.assertNotIn(player_name(unreleased), notes)
+        self.assertIn("may include changes to mods that aren't in this release", notes)
         self.assertEqual(self.release("beta-channel")[manifest_name(unreleased)], beta)
 
         self.assert_succeeds(self.run_release("--stable", sha, "randomizer"))
@@ -465,7 +467,7 @@ class StableTest(ReleaseTest):
             self.assert_succeeds(self.run_release("--stable", sha, "randomizer"))
             self.assertEqual(self.release("v1.0.0"), built_files("randomizer", "1.0.0", 2))
             self.assertEqual(self.beta_versions(), {"randomizer": "1.0.0"})
-        self.assertNotIn("aren't in this release", self.release_info("v1.0.0")["body"])
+        self.assertNotIn("Download them from their own releases", self.release_info("v1.0.0")["body"])
         self.assertEqual(self.main_version(), "1.0.1")
 
     def test_a_manifest_that_cannot_be_copied_stops_the_release(self):

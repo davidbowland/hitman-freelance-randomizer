@@ -311,11 +311,11 @@ choose_mods() {
 }
 
 # For a stable release: says which of the mods left out changed since the last X.Y.0, <prev>, or have no
-# stable release yet, in the log and on the run's summary page. Sets left_out_changed to 1 if any changed
-# since <prev>, else to 0.
+# stable release yet, in the log and on the run's summary page. Sets left_out_news to 1 if it names
+# any, since GitHub's list of changes may then cover them, else to 0.
 report_left_out() {
     local prev="$1" i msg
-    left_out_changed=0
+    left_out_news=0
     for i in "${!mod_stems[@]}"; do
         if [ "${carried[$i]}" -eq 1 ]; then
             continue
@@ -324,10 +324,10 @@ report_left_out() {
             msg="${mod_names[$i]} is left out of ${version}, and has no stable release yet."
         elif mod_changed "${i}" "${prev}"; then
             msg="${mod_names[$i]} is left out of ${version}, though its files changed since ${prev}."
-            left_out_changed=1
         else
             continue
         fi
+        left_out_news=1
         echo "::notice::${msg}"
         summarize "- ${msg}"
     done
@@ -406,7 +406,7 @@ publish_release() {
         notes+=$'\n'"These mods aren't in this release. Download them from their own releases:"$'\n\n'"${others}"
     fi
     # GitHub's list of changes, which follows these notes, covers every mod.
-    if [ "${kind}" = --stable ] && [ "${left_out_changed}" -eq 1 ]; then
+    if [ "${kind}" = --stable ] && [ "${left_out_news}" -eq 1 ]; then
         notes+=$'\n'"The list of changes below may include changes to mods that aren't in this release."$'\n'
     fi
     notes+=$'\n'"<!-- release.sh carries:${stems} -->"$'\n'
