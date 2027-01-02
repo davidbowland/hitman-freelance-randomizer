@@ -72,8 +72,8 @@ StepResult FindCardsRef(ZEntityType** p_Shared, ZEntityType** p_Cards, RawRef* p
     if (const uint32_t s_Code = ReadEngineBytes(s_Location.address, s_Header.data(), sizeof(s_Header)))
         return {false, "the shared container's m_aChildren: " + FaultText(s_Code)};
 
-    const auto s_Span = fr::ArrayElements(s_Location.address, s_Header[0], s_Header[1], s_Header[2], sizeof(RawRef),
-                                          kMaxChildren);
+    const auto s_Span =
+        fr::ArrayElements(s_Location.address, s_Header[0], s_Header[1], s_Header[2], sizeof(RawRef), kMaxChildren);
 
     if (!s_Span)
         return {false, "the shared container's m_aChildren is implausible"};
