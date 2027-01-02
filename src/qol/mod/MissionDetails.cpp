@@ -32,13 +32,14 @@ namespace {
 constexpr uint64_t kControllerId = 0x6ca2ddd8c8364699ull; // VisibilityController 2: hides and shows its target
 constexpr uint64_t kSharedId = 0xb96c26aa4590d7a3ull;     // UiPrestigeWallContainer: the cards, then the details
 constexpr uint64_t kCardsId = 0x2073cbec81187072ull;      // UiContainer 4: the cards
-constexpr uint64_t kBackingId = 0xf54506f299e428c0ull;    // BackgroundBlack_02: the details' black backing
+constexpr uint64_t kDetailsId = 0xf31dbe382cfaa93bull;    // UiContainer 1: the details and their black backing
 
-// The details start 78 units down the screen, scaled by 1.5: the taller backing ends at 78 + 215 x 1.5 = 400.5. That
-// covers the video's cut-off row of icons, which ends at about 399.5; the next row starts at about 403.7. The cards
-// start at 400, and half a unit is well under a pixel.
-constexpr float kGameBackingHeight = 200.0f;
-constexpr float kBackingHeight = 215.0f;
+// The details' height, which their black backing stretches to (the game ignores the backing's own). The details start
+// 78 units down the screen, scaled by 1.5: the taller backing ends at 78 + 215 x 1.5 = 400.5. That covers the video's
+// cut-off row of icons, which ends at about 399.5; the next row starts at about 403.7. The cards start at 400, and half
+// a unit is well under a pixel.
+constexpr float kGameDetailsHeight = 200.0f;
+constexpr float kDetailsHeight = 215.0f;
 
 // Far more children than the shared container has (2).
 constexpr size_t kMaxChildren = 256;
@@ -167,42 +168,42 @@ __declspec(noinline) DWORD SafeSizeSet(SizeSetArgs* p_Args) {
     return s_Code;
 }
 
-// Makes the details' black backing taller. Returns what it did, or why not.
-std::string GrowBacking(const SubEntityLookup& p_Backing) {
-    if (!p_Backing.entity)
-        return fmt::format("the backing {}: {}", IdText(kBackingId), LookupText(p_Backing));
+// Makes the details' container taller, and so their black backing. Returns what it did, or why not.
+std::string GrowDetails(const SubEntityLookup& p_Details) {
+    if (!p_Details.entity)
+        return fmt::format("the details {}: {}", IdText(kDetailsId), LookupText(p_Details));
 
     std::array<float, 2> s_Size {}; // width, height
-    const PropertyLocation s_Location = LocateProperty(p_Backing.entity, "m_vLayoutSize");
+    const PropertyLocation s_Location = LocateProperty(p_Details.entity, "m_vLayoutSize");
 
     if (s_Location.status != PropertyLocation::Status::Ok || s_Location.typeSize != sizeof(s_Size))
-        return PropertyText("the backing's m_vLayoutSize", s_Location) + "; not changed";
+        return PropertyText("the details' m_vLayoutSize", s_Location) + "; not changed";
 
     if (const uint32_t s_Code = ReadEngineBytes(s_Location.address, s_Size.data(), sizeof(s_Size)))
-        return fmt::format("the backing's size: {}; not changed", FaultText(s_Code));
+        return fmt::format("the details' size: {}; not changed", FaultText(s_Code));
 
-    if (s_Size[1] == kBackingHeight)
-        return fmt::format("the backing's height is already {}", s_Size[1]);
+    if (s_Size[1] == kDetailsHeight)
+        return fmt::format("the details' height is already {}", s_Size[1]);
 
-    if (s_Size[1] != kGameBackingHeight)
-        return fmt::format("the backing's height is {}, not {}; not changed", s_Size[1], kGameBackingHeight);
+    if (s_Size[1] != kGameDetailsHeight)
+        return fmt::format("the details' height is {}, not {}; not changed", s_Size[1], kGameDetailsHeight);
 
-    s_Size[1] = kBackingHeight;
+    s_Size[1] = kDetailsHeight;
 
-    SizeSetArgs s_Args {p_Backing.entity, s_Size[0], s_Size[1], false};
+    SizeSetArgs s_Args {p_Details.entity, s_Size[0], s_Size[1], false};
 
     if (const DWORD s_Code = SafeSizeSet(&s_Args))
-        return "setting the backing's height: " + FaultText(s_Code);
+        return "setting the details' height: " + FaultText(s_Code);
 
     if (!s_Args.ok)
-        return "setting the backing's height: the game refused it";
+        return "setting the details' height: the game refused it";
 
     std::array<float, 2> s_Back {};
 
     if (const uint32_t s_Code = ReadEngineBytes(s_Location.address, s_Back.data(), sizeof(s_Back)))
-        return "reading the backing's height back: " + FaultText(s_Code);
+        return "reading the details' height back: " + FaultText(s_Code);
 
-    return fmt::format("the backing's height: {} -> {}{}", kGameBackingHeight, s_Back[1],
+    return fmt::format("the details' height: {} -> {}{}", kGameDetailsHeight, s_Back[1],
                        s_Back == s_Size ? "" : " (not what was written)");
 }
 
@@ -273,10 +274,10 @@ void MissionDetails::LoadingStage(ZEntitySceneContext* p_Context, ESceneLoadingS
         }
     }
 
-    // The backing once the screen's controls are built.
+    // The details' height once the screen's controls are built.
     if (p_Stage == ESceneLoadingStage::eLoading_ScenePlaying && std::exchange(m_Pointed, false)) {
         if (ZEntityType** const s_Root = SafehouseRoot(p_Context))
             LogTo(fr::topics::Safehouse, "mission details: {}",
-                  GrowBacking(LookUpSubEntity(s_Root, nullptr, kBackingId)));
+                  GrowDetails(LookUpSubEntity(s_Root, nullptr, kDetailsId)));
     }
 }
