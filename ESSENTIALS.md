@@ -82,6 +82,8 @@ Three settings in the Settings tab (**General**) control this. While Freelancer 
 - **Update channel** (Stable by default): **Stable** offers only stable releases. **Beta** offers every change as soon as it's released, with a little more risk. Switching from Beta to Stable downloads and installs the newest stable release at once if your version is newer, and it runs from the next game start. Changing it checks again at once. Needs **Check for updates**.
 - **Install updates automatically** (off by default): installs new versions as the game starts. Needs **Check for updates**.
 
+After an update that adds settings, a **New** tab in the mod's window shows them, and the Settings tab marks them, until you click **Got it**.
+
 To update by hand, repeat installation steps 2 and 3.
 
 ### Uninstalling
