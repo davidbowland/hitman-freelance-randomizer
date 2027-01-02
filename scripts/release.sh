@@ -95,7 +95,7 @@ file_names() {
 # unlisted mod looks the same as a new one.
 list_files() {
     if ! listed="$(file_names "$1")"; then
-        echo "::error::couldn't list the files of release $1, so nothing is published; run this again (a $1 tag without a release fails every time)" >&2
+        echo "::error::couldn't list the files of release $1, so this run stops here; run it again (a $1 tag without a release fails every time)" >&2
         exit 1
     fi
 }
@@ -120,7 +120,7 @@ prev_has_manifest() {
     has_file "${mod_manifests[$1]}"
 }
 
-# Shows <message> on the run's summary page too: a run that publishes nothing still succeeds.
+# Shows <message> on the run's summary page too, where it's noticed even though the run succeeds.
 summarize() {
     if [ -n "${GITHUB_STEP_SUMMARY:-}" ]; then
         echo "$1" >> "${GITHUB_STEP_SUMMARY}"
@@ -311,11 +311,11 @@ choose_mods() {
 }
 
 # For a stable release: says which of the mods left out changed since the last X.Y.0, <prev>, or have no
-# stable release yet, in the log and on the run's summary page. Sets left_out_news to 1 if it names
-# any, since GitHub's list of changes may then cover them, else to 0.
+# stable release yet, in the log and on the run's summary page. Sets changes_may_cover_left_out to 1 if
+# it names any, since GitHub's list of changes may then cover them, else to 0.
 report_left_out() {
     local prev="$1" i msg
-    left_out_news=0
+    changes_may_cover_left_out=0
     for i in "${!mod_stems[@]}"; do
         if [ "${carried[$i]}" -eq 1 ]; then
             continue
@@ -327,7 +327,7 @@ report_left_out() {
         else
             continue
         fi
-        left_out_news=1
+        changes_may_cover_left_out=1
         echo "::notice::${msg}"
         summarize "- ${msg}"
     done
@@ -406,7 +406,7 @@ publish_release() {
         notes+=$'\n'"These mods aren't in this release. Download them from their own releases:"$'\n\n'"${others}"
     fi
     # GitHub's list of changes, which follows these notes, covers every mod.
-    if [ "${kind}" = --stable ] && [ "${left_out_news}" -eq 1 ]; then
+    if [ "${kind}" = --stable ] && [ "${changes_may_cover_left_out}" -eq 1 ]; then
         notes+=$'\n'"The list of changes below may include changes to mods that aren't in this release."$'\n'
     fi
     notes+=$'\n'"<!-- release.sh carries:${stems} -->"$'\n'

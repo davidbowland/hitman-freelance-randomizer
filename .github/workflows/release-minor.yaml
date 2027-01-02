@@ -7,9 +7,9 @@ name: Release minor
 # patch version (X.Y.1).
 #
 # A mod left unchecked offers its Stable players no update, and its Beta players keep the newest build
-# they were offered. The run's summary names the ones whose files changed since the last X.Y.0. With no
-# mod checked, or a mod in scripts/lib/mods.sh without a checkbox here, the run stops before it commits
-# anything.
+# they were offered. The run's summary names the ones whose files changed since the last X.Y.0, or that
+# have no stable release yet. With no mod checked, or a mod in scripts/lib/mods.sh without a checkbox
+# here, the run stops before it commits anything.
 #
 # To finish a run that failed, start a new run or use "Re-run failed jobs"; neither publishes an
 # extra minor version. Main still says X.Y.0 until the bump lands, so the new run reuses that

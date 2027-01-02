@@ -627,7 +627,7 @@ class PrereleaseTest(ReleaseTest):
 
 
 class BetaChannelTest(ReleaseTest):
-    """Which manifest beta-channel ends up with for a mod a minor release leaves out."""
+    """What beta-channel holds after a release: the manifest of a mod left out, and its own title and notes."""
 
     def setUp(self):
         super().setUp()
