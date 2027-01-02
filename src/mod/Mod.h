@@ -64,6 +64,9 @@ public:
     // The mod is off, so it won't see what this session changes: marks its stored records of the game's state as old.
     // After the "disabled" log line, which its own lines follow.
     virtual void MarkStoredStateStale() {}
+    // The mod is on: before the new settings are listed (FreelancerMod::InitNewSettings), which takes a key missing from
+    // the ini for a setting the player never had. Saves the defaults an earlier version used without saving them.
+    virtual void SaveUnsavedDefaults() {}
     // The mod is on: before LoadConfig, which writes every missing key's default.
     virtual void BeforeConfig() {}
     // Every setting but the updater's, at start-up and after a change in the menu. The mod reads its log switches here

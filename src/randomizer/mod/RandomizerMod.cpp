@@ -889,6 +889,14 @@ void RandomizerMod::OnModOff() {
     }
 }
 
+void RandomizerMod::SaveUnsavedDefaults() {
+    // 1.4.5 brought both settings, but up to 1.7.6 only the chance's default was saved. An ini with the chance alone is
+    // from a player who has had the list too, so it isn't new. With neither, both are.
+    if (m_Core.HasSetting(kSettings, "random_loadout_briefcase_chance") &&
+        !m_Core.HasSetting(kSettings, "random_loadout_briefcase_exclude"))
+        m_Core.SetSetting(kSettings, "random_loadout_briefcase_exclude", "");
+}
+
 void RandomizerMod::BeforeConfig() {
     Contained("migration", "the footsteps' own switch", [&] { KeepFootstepsOff(); });
 }

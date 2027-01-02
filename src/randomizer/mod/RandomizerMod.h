@@ -87,6 +87,7 @@ public:
 
     void OnModOff() override;
     void MarkStoredStateStale() override { m_Ownership.MarkFileCaseStale(); }
+    void SaveUnsavedDefaults() override;
     void BeforeConfig() override;
     void LoadConfig() override;
     void OnStart() override;

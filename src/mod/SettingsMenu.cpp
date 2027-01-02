@@ -271,6 +271,7 @@ void SettingsMenu::BeginFrame(bool p_Live) {
 
     m_FrameLive = p_Live;
     m_MarkNew = false;
+    m_NoteSwitchOff = false;
 
     if (m_Extension)
         m_Extension->BeginFrame();
@@ -359,6 +360,10 @@ bool SettingsMenu::DrawNew(bool p_Live) {
         std::vector<const fr::SettingInfo*> s_Rows;
 
         for (const fr::NewSettingRow& s_Row : s_Group.rows) {
+            // Its switch isn't above it in this group: while that is off, the row says so in words.
+            const std::string_view s_Switch = fr::SettingParent(fr::BuiltSettings(), *s_Row.info);
+            m_NoteSwitchOff = std::none_of(s_Rows.begin(), s_Rows.end(),
+                                           [&](const fr::SettingInfo* p_Above) { return p_Above->key == s_Switch; });
             s_Rows.push_back(s_Row.info);
             DrawRows(*s_Group.group, {s_Row.info});
 
@@ -925,7 +930,7 @@ void SettingsMenu::DrawRow(const fr::SettingInfo& p_Info, const std::string& p_V
 
     if (s_RowLock)
         WrappedTextDisabled(*s_RowLock, ImGui::GetContentRegionAvail().x);
-    else if (!p_ParentOn && m_Extension && m_Extension->NotesParentOff())
+    else if (!p_ParentOn && (m_NoteSwitchOff || (m_Extension && m_Extension->NotesParentOff())))
         WrappedTextDisabled(OnlyWithNote(p_Info), ImGui::GetContentRegionAvail().x);
 
     if (!s_Options.empty() && m_ListOpen[s_Key])

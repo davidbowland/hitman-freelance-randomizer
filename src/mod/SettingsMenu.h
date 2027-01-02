@@ -150,6 +150,9 @@ private:
     std::vector<const fr::SettingInfo*> m_New;
     std::vector<fr::NewSettingGroup> m_NewGroups;
     bool m_MarkNew = false; // render thread: the rows being drawn mark the new ones (the Settings tab's only)
+    // Render thread: the row being drawn, disabled because its switch is off, says so under it, as with the extension's
+    // NotesParentOff: a New tab row whose switch is in another group.
+    bool m_NoteSwitchOff = false;
 
     // Render thread only.
     std::map<std::string, std::string> m_FrameValues;   // m_Values, copied each frame

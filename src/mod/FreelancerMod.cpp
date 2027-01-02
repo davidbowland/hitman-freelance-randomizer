@@ -189,6 +189,10 @@ void FreelancerMod::OnEngineInitialized() {
 }
 
 void FreelancerMod::InitNewSettings() {
+    // On its own: after a failure the list is still made.
+    if (m_Config.enabled)
+        Contained("settings", "saving the defaults an earlier version didn't", [&] { m_Mod->SaveUnsavedDefaults(); });
+
     // The menu gets the list last, so after a failure this session has none.
     Contained("settings", "listing the new settings", [&] {
         const std::string s_Stored = HasSetting(kUpdates, kNewSettingsKey)
@@ -1002,7 +1006,9 @@ void FreelancerMod::OnDrawUI(bool p_HasFocus) {
                     DrawStateNotes(s_Snapshot);
                 }
 
-                // The notes may have buttons, and Got it or a drop-down may have been where they are.
+                // The notes may have buttons, which the rest of a tap on Got it, or on a drop-down's choice, could hit.
+                // Not covered in its first frame: a drop-down closed by a tap outside it, which the menu sees only
+                // when it draws, after the notes.
                 m_SettingsMenu.DrawGuarded([this] { m_Mod->DrawSettingsNotes(); });
 
                 // Every [settings] key, saved at once; used from the next scene load.
