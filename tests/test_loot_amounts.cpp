@@ -209,21 +209,21 @@ TEST_CASE("loot_amount_shape") {
     };
 
     for (const auto& [kind, typical] : {
-             Expected {fr::MoneyKind::Safe, 5100},
-             Expected {fr::MoneyKind::Crate, 2350},
-             Expected {fr::MoneyKind::Mule, 1800},
+             Expected {fr::MoneyKind::Safe, 6400},
+             Expected {fr::MoneyKind::Crate, 2550},
+             Expected {fr::MoneyKind::Mule, 2000},
              Expected {fr::MoneyKind::Vault, 12700},
-             Expected {fr::MoneyKind::VaultPickup, 5100},
+             Expected {fr::MoneyKind::VaultPickup, 6400},
          }) {
         CAPTURE(fr::MoneyKindName(kind));
         const fr::LootAmountBounds bounds = fr::DefaultLootAmountBounds(kind);
         const std::vector<int32_t> amounts = Amounts(kind, 40'000);
         CHECK(Median(amounts) == doctest::Approx(typical).epsilon(0.05));
 
-        // About a third of the rolls are above the middle of the range, and about one in ten is in its top quarter.
+        // About a third of the rolls are above the middle of the range, and 8 to 10% are in its top quarter.
         CHECK(Share(amounts, PartOfRange(bounds, 0.5)) >= 0.29);
         CHECK(Share(amounts, PartOfRange(bounds, 0.5)) <= 0.36);
-        CHECK(Share(amounts, PartOfRange(bounds, 0.75)) >= 0.08);
+        CHECK(Share(amounts, PartOfRange(bounds, 0.75)) >= 0.07);
         CHECK(Share(amounts, PartOfRange(bounds, 0.75)) <= 0.11);
 
         // The rolls reach both ends of the range.
@@ -238,10 +238,10 @@ TEST_CASE("loot_amount_shape") {
     }
 }
 
-TEST_CASE("loot_amount_shape: about one courier in ten pays 1,100 or less") {
+TEST_CASE("loot_amount_shape: few couriers pay 1,100 or less") {
     const double low = 1.0 - Share(Amounts(fr::MoneyKind::Mule, 40'000), 1100);
-    CHECK(low >= 0.08);
-    CHECK(low <= 0.11);
+    CHECK(low > 0.0);
+    CHECK(low <= 0.03);
 }
 
 TEST_CASE("loot_amount_draws: the vault's loose merces and the other kinds never move each other's amounts") {

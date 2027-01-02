@@ -54,14 +54,14 @@ const char* MoneyItemSizeName(MoneyItemSize size) {
 
 LootAmountBounds DefaultLootAmountBounds(MoneyKind kind) {
     switch (kind) {
-        case MoneyKind::Safe: return {2000, 10000};
-        case MoneyKind::Crate: return {750, 5000};
-        case MoneyKind::Mule: return {750, 3500};
+        case MoneyKind::Safe: return {4000, 10000};
+        case MoneyKind::Crate: return {1000, 5000};
+        case MoneyKind::Mule: return {1000, 3500};
         case MoneyKind::Vault: return {5000, 25000};
         case MoneyKind::VaultPickup: return DefaultLootAmountBounds(LootRangeKind(kind));
     }
 
-    return {750, 3500};
+    return {1000, 3500};
 }
 
 const char* LootAmountKey(MoneyKind kind) {
