@@ -51,7 +51,7 @@ Three settings in the Settings tab (**General**) control this:
 - **Update channel** (Stable by default): **Stable** offers only stable releases. **Beta** offers every change as soon as it's released, with a little more risk. Switching from Beta to Stable downloads and installs the newest stable release at once if your version is newer, and it runs from the next game start. Changing it checks again at once. Needs **Check for updates**.
 - **Install updates automatically** (off by default): installs new versions as the game starts. Needs **Check for updates**.
 
-After an update that adds settings, a **New** tab in the mod's window shows them, and the Settings tab marks them, until you click **Got it**.
+After an update that adds settings, the mod's window opens on a **New** tab that lists them, and the Settings tab marks them. Once you've seen the tab, it's gone the next time you start the game, or right away if you click **Got it**.
 
 To update by hand, repeat installation steps 2 and 3.
 

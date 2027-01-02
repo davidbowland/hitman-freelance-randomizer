@@ -185,8 +185,8 @@ private:
     const char* WindowTitle() const;
 
     // Init, after enabled is read and before any other setting is written: the settings new to this player, to the
-    // menu (SettingsMenu::SetNew). Those an update added are saved first, so they stay listed until Got it. With the
-    // mod off, only the saved ones.
+    // menu (SettingsMenu::SetNew). Those an update added are saved first, so they stay listed until the New tab was
+    // shown. With the mod off, only the saved ones.
     void InitNewSettings();
     // Init, after the first LoadConfig: logs an error naming the settings the ini still lacks. InitNewSettings takes a
     // missing key for a new setting, so LoadConfig must save every default.
@@ -217,7 +217,8 @@ private:
     // Render thread: at the top of a pane, for a mod without a Status tab: the mod-off note, or the late-start problem
     // the Status tab would show. Nothing when neither holds.
     void DrawStateNotes(const OverlaySnapshot& p_Snapshot);
-    // Render thread: the New tab. Got it empties the list, saves that and goes to the Settings tab.
+    // Render thread: the New tab. The first time it shows the list, the ini's is emptied: the next start has none, this
+    // session keeps it. Got it empties both and goes to the Settings tab.
     void DrawNewPane(const OverlaySnapshot& p_Snapshot);
     // Render thread: how many new settings the window has a New tab for (none while paused, when it has no tabs).
     size_t NewSettingsShown() const { return m_Paused.load() ? 0 : m_SettingsMenu.NewCount(); }
@@ -237,7 +238,7 @@ private:
     static constexpr std::string_view kTestVersionKey = "test_current_version";
     // The [updates] key holding m_GoBackToStable, written only when it changes (SaveGoBack).
     static constexpr std::string_view kGoBackKey = "go_back_to_stable";
-    // The [updates] key holding the settings new to the player until they tap Got it (fr::NewSettingsText).
+    // The [updates] key holding the settings new to the player until the New tab was shown (fr::NewSettingsText).
     static constexpr std::string_view kNewSettingsKey = "new_settings";
     static constexpr double kUpdateNoticeSeconds = fr::kNoticeCardSeconds;
     struct UpdateShared {
@@ -382,11 +383,13 @@ private:
     enum class OverlayPane : uint8_t { New, Status, Settings, Report };
 
     bool m_ShowWindow = false; // render thread only
-    // Render thread only: the tab shown. It opens on Status, or Settings in a mod without a Status tab; in the first
-    // session after an update with new settings, on New.
+    // Render thread only: the tab shown. It opens on New while there are new settings, otherwise on Status, or Settings
+    // in a mod without a Status tab.
     OverlayPane m_Pane = OverlayPane::Status;
     // Render thread only: the window was drawn this session, so m_Pane's start is decided.
     bool m_WindowDrawn = false;
+    // Render thread only: the New tab was shown this session, and its list removed from the ini (or that failed).
+    bool m_NewSeenSaved = false;
     TouchScroll m_Window; // render thread only: the overlay window (drag to scroll)
     // Render thread only: a Deck tap reaches ImGui as two clicks.
     fr::Debounce m_MenuButtonDebounce {fr::kTapDebounceSeconds};

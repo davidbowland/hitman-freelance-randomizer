@@ -89,9 +89,11 @@ public:
     // p_Live: the mod reads the ini again at the next scene load (false while
     // the mod is disabled: everything waits for a restart).
     void Draw(bool p_Live); // render thread
-    // Render thread: the New tab: the new settings by group, each with the switches it needs. True when Got it is
-    // tapped: the caller empties the list. p_Live as Draw's.
-    bool DrawNew(bool p_Live);
+    // What DrawNew drew: the loading note alone, the new settings, or those with Got it tapped.
+    enum class NewTab : uint8_t { Loading, Shown, GotIt };
+    // Render thread: the New tab: the new settings by group, each with the switches it needs. At GotIt the caller
+    // empties the list. p_Live as Draw's.
+    NewTab DrawNew(bool p_Live);
     // Render thread: p_Draw's items ignore input while the menu's guard is armed: for what shares the window with it.
     void DrawGuarded(const std::function<void()>& p_Draw);
     // Render thread: the update switches alone (the General rows that apply at once), for a paused Freelancer

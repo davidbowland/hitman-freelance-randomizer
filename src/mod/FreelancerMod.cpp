@@ -870,8 +870,23 @@ void FreelancerMod::DrawNewPane(const OverlaySnapshot& p_Snapshot) {
     if (!m_Mod->HasStatusTab())
         DrawStateNotes(p_Snapshot);
 
-    if (!m_SettingsMenu.DrawNew(p_Snapshot.enabled))
+    const SettingsMenu::NewTab s_Drawn = m_SettingsMenu.DrawNew(p_Snapshot.enabled);
+
+    if (s_Drawn == SettingsMenu::NewTab::Loading)
         return;
+
+    if (s_Drawn == SettingsMenu::NewTab::Shown) {
+        if (m_NewSeenSaved)
+            return;
+
+        // Before the save: one that fails isn't tried again every frame. The menu keeps its list for this session.
+        m_NewSeenSaved = true;
+        Contained("settings", "saving that the new settings were shown", [&] {
+            SetSetting(kUpdates, kNewSettingsKey, "");
+            Log("new settings: shown; not listed again after this session");
+        });
+        return;
+    }
 
     // Before the save: the tab goes away for this session even if that fails.
     m_SettingsMenu.SetNew({});
@@ -927,7 +942,7 @@ void FreelancerMod::OnDrawUI(bool p_HasFocus) {
     // Touch: drag the body to scroll, a wide scrollbar (see TouchScroll).
     if (m_Window.Begin(WindowTitle(), &m_ShowWindow)) {
         // Decided at the first draw, also while paused: the tabs may come back.
-        if (!m_WindowDrawn && m_JustUpdated && m_SettingsMenu.NewCount() > 0)
+        if (!m_WindowDrawn && m_SettingsMenu.NewCount() > 0)
             m_Pane = OverlayPane::New;
 
         m_WindowDrawn = true;

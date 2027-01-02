@@ -329,12 +329,12 @@ void SettingsMenu::DrawTimingNote(bool p_Live) {
     }
 }
 
-bool SettingsMenu::DrawNew(bool p_Live) {
+SettingsMenu::NewTab SettingsMenu::DrawNew(bool p_Live) {
     BeginFrame(p_Live);
 
     if (m_FrameValues.empty()) {
         WrappedTextAvail("Settings are still loading.");
-        return false;
+        return NewTab::Loading;
     }
 
     ImGui::PushID("settings-new");
@@ -349,7 +349,8 @@ bool SettingsMenu::DrawNew(bool p_Live) {
     if (s_GotIt)
         ArmGuard();
 
-    WrappedTextDisabled("Hides this tab and the New marks.", ImGui::GetContentRegionAvail().x);
+    WrappedTextDisabled("Hides this tab and the New marks. Otherwise they're gone the next time you start the game.",
+                        ImGui::GetContentRegionAvail().x);
     ImGui::Spacing();
     DrawTimingNote(p_Live);
 
@@ -389,7 +390,7 @@ bool SettingsMenu::DrawNew(bool p_Live) {
     }
 
     ImGui::PopID();
-    return s_GotIt;
+    return s_GotIt ? NewTab::GotIt : NewTab::Shown;
 }
 
 void SettingsMenu::Draw(bool p_Live) {
