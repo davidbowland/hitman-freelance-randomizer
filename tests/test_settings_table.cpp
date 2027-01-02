@@ -4,6 +4,7 @@
 #include "Edition.h"
 #include "Footsteps.h"
 #include "GearReturn.h"
+#include "KeyLegality.h"
 #include "LogTopics.h"
 #include "NpcItemLabels.h"
 #include "ParamNames.h"
@@ -1145,6 +1146,7 @@ TEST_CASE("settings table: Essentials' rows, in the order its tab shows them") {
                                                                             "sick_spot_kill_boost",
                                                                             "waive_death_penalty",
                                                                             "supplier_small_zone",
+                                                                            "key_legality",
                                                                             "safehouse_coin",
                                                                             "supply_crate_coin",
                                                                             "fishing_script",
@@ -1216,9 +1218,9 @@ TEST_CASE("settings table: the small editions' words don't name what they lack")
     const fr::SettingInfo* missions = fr::FindSetting("log_missions");
     REQUIRE(missions != nullptr);
     CHECK(fr::SettingLabel(SettingsOf(fr::Edition::Backup), *missions) ==
-          fr::SettingLabel(SettingsOf(fr::Edition::Essentials), *missions));
+          fr::SettingLabel(SettingsOf(fr::Edition::Footsteps), *missions));
     CHECK(fr::SettingHelp(SettingsOf(fr::Edition::Backup), *missions) ==
-          fr::SettingHelp(SettingsOf(fr::Edition::Essentials), *missions));
+          fr::SettingHelp(SettingsOf(fr::Edition::Footsteps), *missions));
 }
 
 TEST_CASE("settings table: each owner's rows are the same rows in every mod that has its features, and in no other") {
@@ -1531,6 +1533,63 @@ TEST_CASE("settings table: Put gear away is a drop-down whose every choice the m
         CHECK(resolved.fellBack);
         CHECK(fr::ParsePutAway(resolved.value).has_value());
         CHECK(fr::IsDefaultSetting(row, resolved.value));
+    }
+}
+
+TEST_CASE("settings table: Keys and keycards is a drop-down whose every choice the mod can act on") {
+    const auto shownIn = [](fr::Edition e) {
+        const fr::SettingInfo* row = fr::FindSetting(SettingsOf(e), "key_legality");
+        REQUIRE(row != nullptr);
+        CHECK_FALSE(fr::SettingIsCheckbox(*row));
+        return &fr::DisplayGroup(SettingsOf(e), *row);
+    };
+    // Flat in Essentials; the Randomizer has it with the door locks.
+    CHECK(SettingSectionOf(SettingsOf(fr::Edition::Essentials), *shownIn(fr::Edition::Essentials)) ==
+          &fr::sections::MissionsObjectives);
+    CHECK(shownIn(fr::Edition::Randomizer) ==
+          &fr::DisplayGroup(SettingsOf(fr::Edition::Randomizer), *fr::FindSetting("door_locks")));
+
+    for (const fr::Edition e : {fr::Edition::Backup, fr::Edition::Footsteps})
+        CHECK(fr::FindSetting(SettingsOf(e), "key_legality") == nullptr);
+
+    const fr::SettingInfo& row = *fr::FindSetting("key_legality");
+    std::set<fr::KeyLegality> modes;
+
+    for (const std::string_view choice : fr::SettingChoices(row)) {
+        CAPTURE(choice);
+        const std::optional<fr::KeyLegality> mode = fr::ParseKeyLegality(choice);
+        REQUIRE(mode.has_value());
+        CHECK(modes.insert(*mode).second);
+    }
+
+    CHECK(modes ==
+          std::set<fr::KeyLegality> {fr::KeyLegality::Off, fr::KeyLegality::Use, fr::KeyLegality::PickupAndUse});
+
+    // The menu shows words of its own for each choice, in both mods.
+    for (const fr::Edition e : kQolEditions) {
+        CAPTURE(e);
+        std::set<std::string> labels;
+
+        for (const std::string_view choice : fr::SettingChoices(row)) {
+            CAPTURE(choice);
+            const std::string label = fr::SettingChoiceLabel(SettingsOf(e), row, choice);
+            CHECK(label != choice);
+            CHECK(labels.insert(label).second);
+        }
+    }
+
+    // However the ini spells it, the text resolves to one the mod can act on; no choice at all only makes using them
+    // legal.
+    const fr::ResolvedChoice typed = fr::ResolveChoice(row, " Pickup_And_Use ");
+    CHECK_FALSE(typed.fellBack);
+    CHECK(fr::ParseKeyLegality(typed.value) == fr::KeyLegality::PickupAndUse);
+
+    for (const std::string_view text : {"pickup", "true", ""}) {
+        CAPTURE(text);
+        CHECK_FALSE(fr::ParseKeyLegality(text).has_value());
+        const fr::ResolvedChoice resolved = fr::ResolveChoice(row, text);
+        CHECK(resolved.fellBack);
+        CHECK(fr::ParseKeyLegality(resolved.value) == fr::KeyLegality::Use);
     }
 }
 

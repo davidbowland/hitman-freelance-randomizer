@@ -46,6 +46,8 @@ Every feature is on from the start, except that **Gear slots** starts at 15, whi
   - Adjust how strongly
 - Lose no merces for deaths you didn't cause
 - Passers-by interrupt suppliers less often
+- Keys and keycards are legal to use in any disguise
+  - Choose whether picking them up is legal too, or keep the normal game's rules
 
 ### Safehouse
 

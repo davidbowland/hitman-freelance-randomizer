@@ -36,6 +36,7 @@
 
 class ZAchievementManagerSimple;
 class ZDynamicObject;
+class ZEntityManager;
 
 class FreelancerMod : public IPluginInterface {
 public:
@@ -99,6 +100,8 @@ public:
 
     // Game thread (Mod::EnsureDetours): adds SignalInputPin once, logged as "detour added for <p_For>".
     void EnsureInputPin(std::string_view p_For);
+    // The same for ZEntityManager_ActivateEntity.
+    void EnsureActivateEntity(std::string_view p_For);
 
     template <class F>
     void UpdateSnapshot(F&& p_Update) {
@@ -157,6 +160,9 @@ private:
     // Defined in PinHooks.cpp; added by EnsureInputPin when a feature needs input pins.
     DECLARE_PLUGIN_DETOUR(FreelancerMod, bool, SignalInputPin, ZEntityRef entity, uint32_t pinId,
                           const ZObjectRef& data);
+    // Defined in PinHooks.cpp; added by EnsureActivateEntity when a feature watches activations.
+    DECLARE_PLUGIN_DETOUR(FreelancerMod, void, ZEntityManager_ActivateEntity, ZEntityManager* th, ZEntityRef* entity,
+                          void* a3);
     // Always added: hands the game's events to the features that watch them.
     DECLARE_PLUGIN_DETOUR(FreelancerMod, void, ZAchievementManagerSimple_OnEventSent, ZAchievementManagerSimple* th,
                           uint32_t eventIndex, const ZDynamicObject& event);
@@ -370,6 +376,7 @@ private:
     std::recursive_mutex m_SettingsMutex;
     SettingsMenu m_SettingsMenu;
     bool m_HookedInputPin = false; // EnsureInputPin (game thread)
+    bool m_HookedActivate = false; // EnsureActivateEntity (game thread)
 
     // The updater. check_for_updates, auto_update and update_channel: read at start, changed by the Settings tab or
     // WriteSettingOutsideTab.

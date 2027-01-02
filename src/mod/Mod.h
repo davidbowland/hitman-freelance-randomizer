@@ -35,6 +35,7 @@ struct FeatureLists {
     std::vector<Feature*> frame;   // OnFrame, in the frame's guard
     std::vector<Feature*> outputPins;
     std::vector<Feature*> inputPins;
+    std::vector<Feature*> activations; // OnActivateEntity, for those whose ActivationsOn is true; in no guard
     std::vector<Feature*> events;
     std::vector<Feature*> draw; // only while the mod runs (not paused)
     std::vector<Feature*> restore;
@@ -74,8 +75,8 @@ public:
     // After the scene and output pin detours are added, before the sent events': stored state, and the features'
     // callbacks into each other.
     virtual void Wire() {}
-    // The detours the settings need that aren't added yet, FreelancerMod::EnsureInputPin's included: at start-up and
-    // after a change in the menu.
+    // The detours the settings need that aren't added yet, FreelancerMod::EnsureInputPin's and
+    // EnsureActivateEntity's included: at start-up and after a change in the menu.
     virtual void EnsureDetours() {}
     // The detours the "detours added" line lists.
     virtual std::string_view DetoursText() const {
@@ -193,7 +194,7 @@ inline size_t CleanLists(FeatureLists& p_Lists) {
 
     for (std::vector<Feature*>* const s_List :
          {&p_Lists.load, &p_Lists.restart, &p_Lists.stage, &p_Lists.clear, &p_Lists.frame, &p_Lists.outputPins,
-          &p_Lists.inputPins, &p_Lists.events, &p_Lists.draw, &p_Lists.restore})
+          &p_Lists.inputPins, &p_Lists.activations, &p_Lists.events, &p_Lists.draw, &p_Lists.restore})
         s_Dropped += fr::CleanList(*s_List);
 
     return s_Dropped;

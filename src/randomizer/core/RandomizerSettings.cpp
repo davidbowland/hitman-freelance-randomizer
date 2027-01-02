@@ -489,7 +489,13 @@ std::vector<SectionRows> Tab() {
          {
              {&groups::Variants, {}},
              {&groups::Starts, {}},
-             {&groups::Doors, {}},
+             {&groups::Doors,
+              {
+                  "door_locks",
+                  "door_locks_share_min",
+                  "door_locks_share_max",
+                  "key_legality",
+              }},
              {&groups::Targets, {}},
              {&groups::Enforcers, {}},
          }},
@@ -616,9 +622,8 @@ std::vector<SettingOverride> Words() {
                  "poisoned NPCs go to throw up."},
         {.key = "log_missions",
          .label = "Log: level loads and syndicate seeds",
-         .help =
-             "Logs each level load (with the bricks the game loads for it), the syndicate seed and which of the mod's "
-             "features run in it."},
+         .help = "Logs each level load (with the bricks the game loads for it), the syndicate seed, which of the mod's "
+                 "features run in it, and the keycard readers and keys made legal."},
         {.key = "footsteps_walk_range",
          .help = "How far away guards hear 47 walking, before each mission's random change.",
          .parent = "footsteps"},

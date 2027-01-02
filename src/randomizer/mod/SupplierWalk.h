@@ -55,8 +55,9 @@ public:
     void OnSupplierVisited() override;
     void OnSceneClear() override;
 
-    // Any thread, from RandomizerMod's ZEntityManager_ActivateEntity detour: an entity
-    // activated under an option during play is that option's offer.
+    // Any thread, from the ZEntityManager_ActivateEntity detour (a step in
+    // RandomizerMod's list): an entity activated under an option during play
+    // is that option's offer.
     bool OffersOn() const { return m_OffersOn.load(std::memory_order_relaxed); }
 
     void OnActivateEntity(const ZEntityRef* p_Entity) noexcept;
