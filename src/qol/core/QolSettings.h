@@ -29,7 +29,7 @@ namespace groups {
 
 inline constexpr SettingGroup FreeItems {"Free items",
                                          "Start each mission with items you'd otherwise fetch from the safehouse."};
-inline constexpr SettingGroup Safehouse {"Coin, crate, fishing and gear", {}};
+inline constexpr SettingGroup Safehouse {"Mission details, coins, fishing and gear", {}};
 // Essentials: each its section's one group, under the section's name.
 inline constexpr SettingGroup UnownedItems {"Items you don't own", {}};
 inline constexpr SettingGroup Weapons {"Weapons", {}};

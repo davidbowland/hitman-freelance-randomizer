@@ -46,6 +46,9 @@ struct QolConfig {
     // Supply crate coin: in the safehouse's supply crate, the Outstanding Service coin is a stash item like the rest,
     // not a reward crate item (SupplyCrateCoin.h). On by default.
     bool supplyCrateCoin = true;
+    // mission_details_stay (MissionDetails.h): the mission details on the safehouse's big screen stay after a prestige
+    // objective is picked. On by default.
+    bool missionDetailsStay = true;
     // Fishing script: the safehouse's first three catches are a fish, the
     // fishing line and the pirate saber, weights only (FishingScript.h). On by
     // default.

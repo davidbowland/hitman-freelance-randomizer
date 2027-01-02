@@ -137,6 +137,11 @@ void QolFeatures::LoadConfig() {
     m_CrateCoin.Configure(m_Config.supplyCrateCoin);
     Log("config: supply_crate_coin {}", m_Config.supplyCrateCoin);
 
+    // mission_details_stay (the safehouse screen's mission details stay after a prestige objective is picked).
+    m_Config.missionDetailsStay = m_Core.LoadBool("mission_details_stay", true);
+    m_MissionDetails.Configure(m_Config.missionDetailsStay);
+    Log("config: mission_details_stay {}", m_Config.missionDetailsStay);
+
     // fishing_script (each safehouse visit's first three catches: fish, fishing line, pirate saber).
     m_Config.fishingScript = m_Core.LoadBool("fishing_script", true);
     m_Fishing.Configure(m_Config.fishingScript);

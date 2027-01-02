@@ -52,6 +52,7 @@ Every feature is on from the start, except that **Gear slots** starts at 15, whi
 
 ### Safehouse
 
+- Mission details stay on the safehouse screen after you pick a prestige objective
 - The safehouse's bird's nest coin always appears
 - Fix the Outstanding Service coin never appearing in the safehouse supply crate during the 1st, 3rd, and 4th syndicates
 - Your first three catches each safehouse visit are a fish, the fishing line, and the pirate saber

@@ -1,0 +1,232 @@
+// Mission details (see MissionDetails.h). Engine reads and writes only through the guarded helpers of EntityWalk.h,
+// EntityReads.h and Guard.h.
+
+#include "MissionDetails.h"
+
+#include "Collections.h" // fr::ArrayElements, fr::EntityRefSize
+#include "EngineText.h"
+#include "EntityReads.h"
+#include "EntityWalk.h"
+#include "Guard.h"
+#include "ModLog.h"
+#include "QolGameIds.h" // fr::kSafehouseBrickRid
+#include "QolLogTopics.h"
+#include "Scene.h"
+#include "SceneOf.h"
+
+#include <array>
+#include <cstddef>
+#include <cstdint>
+#include <string>
+#include <string_view>
+#include <vector>
+
+namespace {
+
+// In the safehouse brick.
+constexpr uint64_t kControllerId = 0x6ca2ddd8c8364699ull; // VisibilityController 2: hides and shows its target
+constexpr uint64_t kSharedId = 0xb96c26aa4590d7a3ull;     // UiPrestigeWallContainer: the cards, then the details
+constexpr uint64_t kCardsId = 0x2073cbec81187072ull;      // UiContainer 4: the cards
+constexpr uint64_t kBackingId = 0xf54506f299e428c0ull;    // BackgroundBlack_02: the details' black backing
+
+// The details start 78 units down the screen, scaled by 1.5, and the cards start at 400: the taller backing ends at
+// 78 + 214 x 1.5 = 399, just above them.
+constexpr float kGameBackingHeight = 200.0f;
+constexpr float kBackingHeight = 214.0f;
+
+// Far more children than the shared container has (2).
+constexpr size_t kMaxChildren = 256;
+
+// A TEntityRef's 16 bytes: the entity, then its interface.
+using RawRef = std::array<uint64_t, 2>;
+
+// Whether a step is done (or was already), and what it found or did.
+struct StepResult {
+    bool done = false;
+    std::string text;
+};
+
+// What a property is, for the log.
+std::string PropertyText(std::string_view p_Name, const PropertyLocation& p_Location) {
+    switch (p_Location.status) {
+        case PropertyLocation::Status::Missing: return fmt::format("{} is missing", p_Name);
+        case PropertyLocation::Status::HasGetter: return fmt::format("{} has a getter", p_Name);
+        case PropertyLocation::Status::Fault: return fmt::format("{}: {}", p_Name, FaultText(p_Location.faultCode));
+        case PropertyLocation::Status::Ok: break;
+    }
+
+    return fmt::format("{} is {} ({} bytes)", p_Name, p_Location.typeName[0] ? p_Location.typeName : "<unknown type>",
+                       p_Location.typeSize);
+}
+
+// Finds the reference to the cards among the shared container's children.
+StepResult FindCardsRef(ZEntityType** p_Shared, ZEntityType** p_Cards, RawRef* p_Out) {
+    const PropertyLocation s_Location = LocateProperty(p_Shared, "m_aChildren");
+
+    if (s_Location.status != PropertyLocation::Status::Ok || !s_Location.isArray ||
+        fr::EntityRefSize(s_Location.elementTypeName) != sizeof(RawRef))
+        return {false, PropertyText("the shared container's m_aChildren", s_Location)};
+
+    std::array<uint64_t, 3> s_Header {};
+
+    if (const uint32_t s_Code = ReadEngineBytes(s_Location.address, s_Header.data(), sizeof(s_Header)))
+        return {false, "the shared container's m_aChildren: " + FaultText(s_Code)};
+
+    const auto s_Span = fr::ArrayElements(s_Location.address, s_Header[0], s_Header[1], s_Header[2], sizeof(RawRef),
+                                          kMaxChildren);
+
+    if (!s_Span)
+        return {false, "the shared container's m_aChildren is implausible"};
+
+    std::vector<RawRef> s_Children(s_Span->count);
+
+    if (!s_Children.empty()) {
+        if (const uint32_t s_Code =
+                ReadEngineBytes(s_Span->begin, s_Children.data(), s_Children.size() * sizeof(RawRef)))
+            return {false, "the shared container's children: " + FaultText(s_Code)};
+    }
+
+    for (const RawRef& s_Child : s_Children) {
+        if (s_Child[0] == reinterpret_cast<uintptr_t>(p_Cards) && s_Child[1]) {
+            *p_Out = s_Child;
+            return {true, {}};
+        }
+    }
+
+    return {false, fmt::format("the cards aren't among the shared container's {} children", s_Children.size())};
+}
+
+// Makes the cards the controller's target, in place of the shared container.
+StepResult PointAtCards(ZEntityType** p_Controller, ZEntityType** p_Shared, ZEntityType** p_Cards) {
+    const PropertyLocation s_Location = LocateProperty(p_Controller, "m_pTargetControl");
+
+    if (s_Location.status != PropertyLocation::Status::Ok || s_Location.typeSize != sizeof(RawRef) ||
+        fr::EntityRefSize(s_Location.typeName) != sizeof(RawRef))
+        return {false, PropertyText("the controller's m_pTargetControl", s_Location) + "; not changed"};
+
+    RawRef s_Target {};
+
+    if (const uint32_t s_Code = ReadEngineBytes(s_Location.address, s_Target.data(), sizeof(s_Target)))
+        return {false, fmt::format("the controller's target: {}; not changed", FaultText(s_Code))};
+
+    if (s_Target[0] == reinterpret_cast<uintptr_t>(p_Cards))
+        return {true, "the controller's target is already the cards"};
+
+    if (s_Target[0] != reinterpret_cast<uintptr_t>(p_Shared))
+        return {false, fmt::format("the controller's target is {}, not the shared container; not changed",
+                                   EntityText(reinterpret_cast<ZEntityType**>(s_Target[0])))};
+
+    RawRef s_Cards {};
+
+    if (const StepResult s_Found = FindCardsRef(p_Shared, p_Cards, &s_Cards); !s_Found.done)
+        return {false, s_Found.text + "; the controller's target isn't changed"};
+
+    if (const uint32_t s_Code = WriteEngineBytes(s_Location.address, s_Cards.data(), sizeof(s_Cards)))
+        return {false, "writing the controller's target: " + FaultText(s_Code)};
+
+    RawRef s_Back {};
+
+    if (const uint32_t s_Code = ReadEngineBytes(s_Location.address, s_Back.data(), sizeof(s_Back)))
+        return {false, "reading the controller's target back: " + FaultText(s_Code)};
+
+    if (s_Back != s_Cards)
+        return {false, fmt::format("the controller's target reads back as 0x{:X}, 0x{:X}, not the cards", s_Back[0],
+                                   s_Back[1])};
+
+    return {true, fmt::format("the controller's target: {} -> {}", EntityText(p_Shared), EntityText(p_Cards))};
+}
+
+// Makes the details' black backing taller. Returns what it did, or why not.
+std::string GrowBacking(const SubEntityLookup& p_Backing) {
+    if (!p_Backing.entity)
+        return fmt::format("the backing {}: {}", IdText(kBackingId), LookupText(p_Backing));
+
+    std::array<float, 2> s_Size {}; // width, height
+    const PropertyLocation s_Location = LocateProperty(p_Backing.entity, "m_vLayoutSize");
+
+    if (s_Location.status != PropertyLocation::Status::Ok || s_Location.typeSize != sizeof(s_Size))
+        return PropertyText("the backing's m_vLayoutSize", s_Location) + "; not changed";
+
+    if (const uint32_t s_Code = ReadEngineBytes(s_Location.address, s_Size.data(), sizeof(s_Size)))
+        return fmt::format("the backing's size: {}; not changed", FaultText(s_Code));
+
+    if (s_Size[1] == kBackingHeight)
+        return fmt::format("the backing's height is already {}", s_Size[1]);
+
+    if (s_Size[1] != kGameBackingHeight)
+        return fmt::format("the backing's height is {}, not {}; not changed", s_Size[1], kGameBackingHeight);
+
+    s_Size[1] = kBackingHeight;
+
+    if (const uint32_t s_Code = WriteEngineBytes(s_Location.address, s_Size.data(), sizeof(s_Size)))
+        return "writing the backing's height: " + FaultText(s_Code);
+
+    std::array<float, 2> s_Back {};
+
+    if (const uint32_t s_Code = ReadEngineBytes(s_Location.address, s_Back.data(), sizeof(s_Back)))
+        return "reading the backing's height back: " + FaultText(s_Code);
+
+    return fmt::format("the backing's height: {} -> {}{}", kGameBackingHeight, s_Back[1],
+                       s_Back == s_Size ? "" : " (not what was written)");
+}
+
+} // namespace
+
+void MissionDetails::OnStage(ZEntitySceneContext* p_Context, ESceneLoadingStage p_Stage) noexcept {
+    Contained("mission details", "loading stage", [&] { LoadingStage(p_Context, p_Stage); });
+}
+
+void MissionDetails::LoadingStage(ZEntitySceneContext* p_Context, ESceneLoadingStage p_Stage) const {
+    // No later stage: the game may have hidden the shared container by then, and nothing would show it again.
+    if (p_Stage != ESceneLoadingStage::eLoading_SceneAllocated || !m_On || !p_Context)
+        return;
+
+    const std::string s_Scene = SceneOf(p_Context);
+    const std::string_view s_Type = p_Context->m_SceneInitParameters.m_Type.ToStringView();
+
+    if (!fr::IsFreelancerScene(s_Type) || fr::IsFreelancerMission(s_Type, s_Scene))
+        return;
+
+    const auto& s_Bricks = p_Context->m_aLoadedBricks;
+    ZEntityType** s_Root = nullptr;
+
+    for (size_t i = 0; i < s_Bricks.size(); ++i) {
+        if (s_Bricks[i].m_RuntimeResourceID.GetID() == fr::kSafehouseBrickRid)
+            s_Root = s_Bricks[i].m_EntityRef.m_pObj;
+    }
+
+    if (!s_Root) {
+        LogTo(fr::topics::Safehouse, "mission details: safehouse brick {:016X} not loaded; nothing is changed",
+              fr::kSafehouseBrickRid);
+        return;
+    }
+
+    std::string s_Missing;
+    const auto s_Find = [&](uint64_t p_Id, std::string_view p_Name) {
+        const SubEntityLookup s_Lookup = LookUpSubEntity(s_Root, nullptr, p_Id);
+
+        if (!s_Lookup.entity)
+            s_Missing += fmt::format("; {} {}: {}", p_Name, IdText(p_Id), LookupText(s_Lookup));
+
+        return s_Lookup.entity;
+    };
+
+    ZEntityType** const s_Controller = s_Find(kControllerId, "the controller");
+    ZEntityType** const s_Shared = s_Find(kSharedId, "the shared container");
+    ZEntityType** const s_Cards = s_Find(kCardsId, "the cards");
+
+    if (!s_Missing.empty()) {
+        LogTo(fr::topics::Safehouse, "mission details: not everything was found, so nothing is changed{}", s_Missing);
+        return;
+    }
+
+    const StepResult s_Pointed = PointAtCards(s_Controller, s_Shared, s_Cards);
+
+    if (!s_Pointed.done) {
+        LogTo(fr::topics::Safehouse, "mission details: {}", s_Pointed.text);
+        return;
+    }
+
+    const std::string s_Backing = GrowBacking(LookUpSubEntity(s_Root, nullptr, kBackingId));
+    LogTo(fr::topics::Safehouse, "mission details: {}; {}", s_Pointed.text, s_Backing);
+}
