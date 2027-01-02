@@ -6,8 +6,6 @@ A [ZHMModSDK](https://github.com/OrfeasZ/ZHMModSDK) mod for HITMAN World of Assa
 
 Small fixes and conveniences for Freelancer. Easily spot the weapons and tools you don't own yet. Get a free coin, fish, poison, explosive, or rusty nails when you bring no lockpick. Stop Arrange Meeting from getting stuck. Fishing outcomes are scripted and you can always find the coin in the safehouse's bird's nest. One-click updater included, so you're always current.
 
-Freelancer Essentials provides a subset of the features of [Freelancer Randomizer](https://github.com/davidbowland/hitman-freelance-randomizer), which has all of these features and much more. If you run both, Freelancer Essentials pauses while Freelancer Randomizer is on, but still updates itself. Freelancer Randomizer copies the settings you changed in Essentials, except the log switches. It copies the update settings only the first time.
-
 ## Features
 
 Every feature is on from the start, except that **Gear slots** starts at 15, which leaves the game's own number alone. Turn any of them off or tune them in the in-game **Settings** tab.
@@ -63,8 +61,6 @@ Every feature is on from the start, except that **Gear slots** starts at 15, whi
 
 ## Installation
 
-Already using Freelancer Randomizer? You don't need this mod. Freelancer Randomizer has every Freelancer Essentials feature. While Freelancer Randomizer is on, Freelancer Essentials pauses but still updates itself.
-
 1. Install [ZHMModSDK](https://github.com/OrfeasZ/ZHMModSDK).
 2. Download the newest `FreelancerEssentials-<version>.zip` from the [releases page](https://github.com/davidbowland/hitman-freelance-randomizer/releases).
 3. Close the game. Open the game's folder. In Steam, right-click the game, then choose **Manage** > **Browse local files**. On a Steam Deck, do this in Desktop Mode. Copy the zip's `Retail` folder into the game's folder. If asked, choose **Replace**.
@@ -97,9 +93,6 @@ To update by hand, repeat installation steps 2 and 3.
   - Can't use the tab? [Fill in the bug report form](https://github.com/davidbowland/hitman-freelance-randomizer/issues/new?template=bug_report.yml), choose **Freelancer Essentials**, and attach both logs. They hold your items and file paths, so check them before you share them.
 - **Advanced settings**: **Logs** only changes what goes in the log. Leave **Testing tools** off when you play.
 - **The mod does nothing**: restart the game after turning it on in the SDK's mod list. The same goes for **Mod enabled** in the Settings tab. When it's off, the Settings tab says so.
-- **The window says Freelancer Essentials is paused**: Freelancer Randomizer is installed. It has every Essentials feature, so Freelancer Essentials pauses while it's on.
-  - Freelancer Randomizer's **Mod enabled** is on? To use Freelancer Essentials instead, turn off **Mod enabled** in Freelancer Randomizer's Settings tab and restart the game.
-  - Freelancer Randomizer's **Mod enabled** is off, and Freelancer Essentials is still paused after a restart? Your Freelancer Randomizer is older than Freelancer Essentials, so it keeps Freelancer Essentials paused and copies nothing. Update it. Then Freelancer Essentials runs while Freelancer Randomizer's **Mod enabled** is off. To use Freelancer Essentials without updating, turn FreelancerRandomizer off in the SDK's mod list and restart the game.
 - **`FreelancerEssentials.dll.old`**: the version an update replaced. Freelancer Essentials deletes it at the next game start.
 - **Settings file**: `Retail/mods/freelanceressentials.ini`.
 

@@ -6,8 +6,6 @@ A [ZHMModSDK](https://github.com/OrfeasZ/ZHMModSDK) mod for HITMAN World of Assa
 
 Guards hear 47's footsteps and come to check. Guards only react to footsteps where you aren't allowed to be: when you're trespassing or in a hostile area. One-click updater included, so you're always current.
 
-Loud Footsteps does one thing [Freelancer Randomizer](https://github.com/davidbowland/hitman-freelance-randomizer) also does. If you run both, Freelancer Randomizer handles Freelancer and this mod handles the rest.
-
 ## Features
 
 - Guards hear running, walking, and slow walking
@@ -36,12 +34,6 @@ It never runs in elusive targets, sniper missions, player-made contracts, or any
 
 Works on Windows, and on Linux and the Steam Deck through Proton.
 
-### With Freelancer Randomizer
-
-You can run both. While Freelancer Randomizer is on, it handles Freelancer with its own settings, whatever **Freelancer** says under **Where it works**. Loud Footsteps keeps running in the other places you chose.
-
-Your settings live in one mod at a time. Turn Loud Footsteps off (its **Mod enabled**, or the SDK's mod list), and at the next game start Freelancer Randomizer copies the Loud Footsteps settings you changed.
-
 ### Updating
 
 Loud Footsteps checks for updates when the game starts. Install them with one click in its menu, or turn on automatic updates.
@@ -65,7 +57,6 @@ To update by hand, repeat installation steps 2 and 3.
 - **Reporting a bug**: press `~`, click **Loud Footsteps**, and open **Report a bug**. Pick when it happened (the zip holds the mod's log from that time), click **Create bug report file**, then **Open folder** and **Open GitHub bug form**, and drag the zip from the folder into **Logs**. Do it before you start the game again. After two more launches, the session with the bug is gone. Bug reports on GitHub are public. The zip tries to leave out personal details such as your username and account IDs, but check the files before you upload them.
   - Can't use the tab? [Fill in the bug report form](https://github.com/davidbowland/hitman-freelance-randomizer/issues/new?template=bug_report.yml), choose **Loud Footsteps**, and attach both logs. They hold file paths, so check them before you share them.
 - **The mod does nothing**: restart the game after turning it on in the SDK's mod list. The same goes for **Mod enabled** in the Settings tab. If it still does nothing, check **Where it works** for the kind of mission you're playing. Guards also ignore footsteps where you're allowed to be.
-- **The Settings tab says "Paused"**: Freelancer Randomizer is on, and **Freelancer** is the only place you chose. Turn on **Campaign** or **Escalations** to use Loud Footsteps there.
 - **A guard heard you but didn't come over**: it's a matter of chance, unless you set **Investigate chance** to 100%.
 - **`LoudFootsteps.dll.old`**: the version an update replaced. Loud Footsteps deletes it at the next game start.
 - **Settings file**: `Retail/mods/loudfootsteps.ini`.
