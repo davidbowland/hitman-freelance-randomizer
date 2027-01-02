@@ -97,10 +97,10 @@ LootBoundsFix SanitizeLootAmountBounds(int32_t min, int32_t max);
 
 // Where the log-normal's median sits between the bounds (0 = min, 1 = max).
 // Higher makes every roll tend higher.
-inline constexpr double kLootMedianPlace = 0.30;
+inline constexpr double kLootMedianPlace = 0.40;
 // Sigma as a share of ln(max / min). Higher spreads the rolls out, so more land
 // near both ends of the range; lower keeps them near the median.
-inline constexpr double kLootSpread = 0.40;
+inline constexpr double kLootSpread = 0.25;
 
 // The range with these bounds, the same curve for every kind: at the default
 // bounds about one roll in ten is in the top quarter of the range. Equal

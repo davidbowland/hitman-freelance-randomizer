@@ -209,20 +209,20 @@ TEST_CASE("loot_amount_shape") {
     };
 
     for (const auto& [kind, typical] : {
-             Expected {fr::MoneyKind::Safe, 4450},
-             Expected {fr::MoneyKind::Crate, 2000},
-             Expected {fr::MoneyKind::Mule, 1600},
-             Expected {fr::MoneyKind::Vault, 11100},
-             Expected {fr::MoneyKind::VaultPickup, 4450},
+             Expected {fr::MoneyKind::Safe, 5100},
+             Expected {fr::MoneyKind::Crate, 2350},
+             Expected {fr::MoneyKind::Mule, 1800},
+             Expected {fr::MoneyKind::Vault, 12700},
+             Expected {fr::MoneyKind::VaultPickup, 5100},
          }) {
         CAPTURE(fr::MoneyKindName(kind));
         const fr::LootAmountBounds bounds = fr::DefaultLootAmountBounds(kind);
         const std::vector<int32_t> amounts = Amounts(kind, 40'000);
         CHECK(Median(amounts) == doctest::Approx(typical).epsilon(0.05));
 
-        // Most rolls are low; about one in ten is in the top quarter of the range.
-        CHECK(Share(amounts, PartOfRange(bounds, 0.5)) >= 0.20);
-        CHECK(Share(amounts, PartOfRange(bounds, 0.5)) <= 0.33);
+        // About a third of the rolls are above the middle of the range, and about one in ten is in its top quarter.
+        CHECK(Share(amounts, PartOfRange(bounds, 0.5)) >= 0.29);
+        CHECK(Share(amounts, PartOfRange(bounds, 0.5)) <= 0.36);
         CHECK(Share(amounts, PartOfRange(bounds, 0.75)) >= 0.08);
         CHECK(Share(amounts, PartOfRange(bounds, 0.75)) <= 0.11);
 
@@ -236,6 +236,12 @@ TEST_CASE("loot_amount_shape") {
         CHECK(count(bounds.min) <= 3 * count(bounds.min + 50) + 5);
         CHECK(count(bounds.max) <= 3 * count(bounds.max - 50) + 5);
     }
+}
+
+TEST_CASE("loot_amount_shape: about one courier in ten pays 1,100 or less") {
+    const double low = 1.0 - Share(Amounts(fr::MoneyKind::Mule, 40'000), 1100);
+    CHECK(low >= 0.08);
+    CHECK(low <= 0.11);
 }
 
 TEST_CASE("loot_amount_draws: the vault's loose merces and the other kinds never move each other's amounts") {
