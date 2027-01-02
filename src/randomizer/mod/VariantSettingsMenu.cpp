@@ -19,10 +19,10 @@ namespace {
 constexpr const ImVec4& kPendingColor = kNotableColor;
 
 // After a map variant's label when it never comes up in a showdown, with its legend at the top of the group
-// and under its last map.
+// and under its last map (in the New tab, under the group's rows).
 constexpr std::string_view kNotInShowdownsLegend = "* Not in showdowns";
-// A map variant that can't come up this session: the group's notes over the grayed-out rows, each row's
-// tooltip line, and its mark in the row and in variant_force's list.
+// A map variant that can't come up this session: the group's notes over the grayed-out rows (in the New tab,
+// under the group's rows), each row's tooltip line, and its mark in the row and in variant_force's list.
 constexpr std::string_view kNotBuildableLegend =
     "Variants marked (unavailable) don't work with your version of the game yet. A mod update will bring them back.";
 constexpr std::string_view kSwitchedOffLegend =

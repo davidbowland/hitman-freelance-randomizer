@@ -169,8 +169,8 @@ public:
 
     // --- The overlay (render thread) ---
 
-    // The window's first tab is a Status tab, with the disclaimer and the mod-off note. Without one those head the
-    // Settings tab.
+    // The window has a Status tab, first except for the New tab, with the disclaimer and the mod-off note. Without one
+    // those head the Settings tab, and the mod-off note heads the New tab too.
     virtual bool HasStatusTab() const { return false; }
     // The Status tab below the disclaimer, while the mod is on. p_Core: the window's copy of FreelancerMod's snapshot.
     virtual void DrawStatusTab(const ModOverlaySnapshot& p_Core) { (void)p_Core; }

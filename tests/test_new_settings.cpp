@@ -111,7 +111,7 @@ TEST_CASE("new settings: the keys an existing ini lacks, in the tab's order, nev
 TEST_CASE("new settings: the stored list is kept and grows") {
     const std::set<std::string_view> full = IniWithout(Randomizer(), {});
 
-    // No longer missing from the ini: still new until the player says so.
+    // No longer missing from the ini: still new until the New tab was shown.
     CHECK(FindNew(Randomizer(), true, full, "grant_fish,walk_past_npcs") == Keys {"grant_fish", "walk_past_npcs"});
     // Another update, one of whose keys is stored already.
     CHECK(FindNew(Randomizer(), true, IniWithout(Randomizer(), {"door_locks", "grant_fish"}),
@@ -174,7 +174,7 @@ TEST_CASE("new settings: each new row is arranged once, under every switch it ne
         for (const fr::SettingInfo* info : mod.rows) {
             CAPTURE(info->key);
             std::vector<std::string_view> shown;
-            size_t news = 0;
+            size_t timesArranged = 0;
 
             for (const fr::NewSettingGroup& group : Arranged(mod, info->key)) {
                 for (const fr::NewSettingRow& row : group.rows) {
@@ -186,12 +186,12 @@ TEST_CASE("new settings: each new row is arranged once, under every switch it ne
 
                     CHECK(std::find(shown.begin(), shown.end(), row.info->key) == shown.end());
                     shown.push_back(row.info->key);
-                    news += row.info == info ? 1 : 0;
+                    timesArranged += row.info == info ? 1 : 0;
                 }
             }
 
             const bool advanced = fr::SettingSectionOf(mod, fr::DisplayGroup(mod, *info)) == &fr::sections::Advanced;
-            CHECK(news == (advanced ? 0 : 1));
+            CHECK(timesArranged == (advanced ? 0 : 1));
         }
     }
 }

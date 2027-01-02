@@ -227,8 +227,8 @@ void FreelancerMod::CheckDefaultsWritten() {
         }
 
         if (!s_Missing.empty())
-            LogError("settings: loading the settings saved no default for {}, so each start takes them for new ones "
-                     "(save the default where the mod loads them)",
+            LogError("settings: loading the settings saved no default for {} (save the default where the mod loads "
+                     "them; any but an Advanced one counts as new at each start)",
                      fr::NewSettingsText(s_Missing));
     });
 }
@@ -876,11 +876,11 @@ void FreelancerMod::DrawNewPane(const OverlaySnapshot& p_Snapshot) {
         return;
 
     if (s_Drawn == SettingsMenu::NewTab::Shown) {
-        if (m_NewSeenSaved)
+        if (m_NewTabShown)
             return;
 
         // Before the save: one that fails isn't tried again every frame. The menu keeps its list for this session.
-        m_NewSeenSaved = true;
+        m_NewTabShown = true;
         Contained("settings", "saving that the new settings were shown", [&] {
             SetSetting(kUpdates, kNewSettingsKey, "");
             Log("new settings: shown; not listed again after this session");
@@ -964,7 +964,7 @@ void FreelancerMod::OnDrawUI(bool p_HasFocus) {
             if (!s_StatusTab && m_Pane == OverlayPane::Status)
                 m_Pane = OverlayPane::Settings;
 
-            // Not NewSettingsShown: m_Paused may have changed since s_Paused was read, and the pane would be lost.
+            // Not NewTabCount: m_Paused may have changed since s_Paused was read, and the pane would be lost.
             const size_t s_New = m_SettingsMenu.NewCount();
 
             if (s_New == 0 && m_Pane == OverlayPane::New)

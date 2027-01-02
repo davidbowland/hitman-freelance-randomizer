@@ -18,9 +18,10 @@ namespace fr {
 std::vector<const SettingInfo*> StoredNewSettings(const ModSettings& p_Mod, std::string_view p_Stored);
 
 // The stored list plus the rows an update added: those the ini lacks, since the config load writes every missing key's
-// default. p_InIni: whether [settings] has the key, asked before this start writes any but enabled. Nothing is added
-// for a new install, nor when the ini has none of the mod's Advanced rows: the config was then never loaded (the mod
-// was off since its first start). The other rows can't tell, as a start with the mod off writes some of them.
+// default. p_InIni: whether [settings] has the key, asked before this start writes any but enabled and those of
+// Mod::SaveUnsavedDefaults. Nothing is added for a new install, nor when the ini has none of the mod's Advanced rows:
+// the config was then never loaded (the mod was off since its first start). The other rows can't tell, as a start with
+// the mod off writes some of them.
 std::vector<const SettingInfo*> FindNewSettings(const ModSettings& p_Mod, bool p_ExistingInstall,
                                                 const std::function<bool(std::string_view)>& p_InIni,
                                                 std::string_view p_Stored);

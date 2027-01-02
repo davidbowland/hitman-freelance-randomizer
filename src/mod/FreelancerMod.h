@@ -221,7 +221,7 @@ private:
     // session keeps it. Got it empties both and goes to the Settings tab.
     void DrawNewPane(const OverlaySnapshot& p_Snapshot);
     // Render thread: how many new settings the window has a New tab for (none while paused, when it has no tabs).
-    size_t NewSettingsShown() const { return m_Paused.load() ? 0 : m_SettingsMenu.NewCount(); }
+    size_t NewTabCount() const { return m_Paused.load() ? 0 : m_SettingsMenu.NewCount(); }
 
     // Asks the mod whether it runs or is paused (Mod::CheckActive) and carries the answer out: at OnEngineInitialized
     // and, when enabled, at the start of every LoadScene, before any of its work. Game thread.
@@ -389,7 +389,7 @@ private:
     // Render thread only: the window was drawn this session, so m_Pane's start is decided.
     bool m_WindowDrawn = false;
     // Render thread only: the New tab was shown this session, and its list removed from the ini (or that failed).
-    bool m_NewSeenSaved = false;
+    bool m_NewTabShown = false;
     TouchScroll m_Window; // render thread only: the overlay window (drag to scroll)
     // Render thread only: a Deck tap reaches ImGui as two clicks.
     fr::Debounce m_MenuButtonDebounce {fr::kTapDebounceSeconds};

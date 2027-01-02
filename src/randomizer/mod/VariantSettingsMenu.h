@@ -1,10 +1,10 @@
 #pragma once
 
-// The Randomizer's parts of the Settings tab (SettingsMenuExtension): the map
+// The Randomizer's parts of the Settings and New tabs (SettingsMenuExtension): the map
 // variant chances under a heading per map, each map's chances kept at 100 %
 // at most as one is edited, and the variants that can't come up this session
 // marked (unavailable), grayed out, and kept out of variant_force's list.
-// Owned by RandomizerMod, which hands it to the Settings tab
+// Owned by RandomizerMod, which hands it to the settings menu
 // (Mod::MenuExtension).
 
 #include "FullVariant.h"

@@ -152,7 +152,7 @@ void FreelancerMod::DrawUpdateNotice() {
             break;
         case fr::UpdateNotice::Updated: {
             // Read once: the mod may be paused in between, and the count is then 0.
-            const size_t s_New = NewSettingsShown();
+            const size_t s_New = NewTabCount();
             DrawNoticeCard(s_Green, ICON_MD_CHECK_CIRCLE, fmt::format("{} updated to {}", s_Name, s_Version),
                            fmt::format("Press ~ and open {} to see {}.", s_Name,
                                        s_New > 0 ? fr::NewSettingsCount(s_New) : std::string("what's new")));
@@ -282,7 +282,7 @@ void FreelancerMod::DrawUpdateSection() {
             case fr::UpdateSection::JustUpdated:
                 CalloutHeading(s_Color, ICON_MD_CHECK_CIRCLE, fmt::format("Updated to {}", s_Current), p_Width);
 
-                if (const size_t s_New = NewSettingsShown(); s_New > 0)
+                if (const size_t s_New = NewTabCount(); s_New > 0)
                     WrappedText(fmt::format("{}: see the New tab.", fr::NewSettingsCount(s_New)), p_Width);
 
                 if (ImGui::TextLink(fmt::format("What's new in {}", s_Current).c_str()) &&
