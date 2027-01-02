@@ -286,7 +286,11 @@ private:
     void StartMigrationWork(StartWork p_Work);
     // Stops the migration and waits for it (Unload and the destructor, first).
     void StopMigration();
-    fr::MigrationNoticeState ReadMigrationNotice();
+    // p_Shown: m_NoticeShown, read together with the notice.
+    fr::MigrationNoticeState ReadMigrationNotice(bool* p_Shown = nullptr);
+    // Render thread: notice_seen = true for p_Drawn, the notice just drawn, unless the migration posted another since.
+    // p_GotIt: Got it was tapped, so the notice is hidden now; otherwise it stays for this session (m_NoticeShown).
+    void SaveNoticeSeen(const fr::MigrationNoticeState& p_Drawn, bool p_GotIt);
     // Render thread: the first safehouse visit's migration card, picked once the migration is done.
     void PickMigrationCard();
 
@@ -569,12 +573,14 @@ private:
     fr::GameStartWatch m_GameStart;
     bool m_MigrationStarted = false;
     std::atomic<bool> m_MigrationBusy = false; // m_MigrationThread is running
-    // The notice: written at start-up and by m_MigrationThread, read by the overlay, "Got it" on the render thread.
-    // m_NoticeMutex guards m_Notice and is never held over a file write (the overlay takes it each frame).
-    // m_NoticeWriteMutex, taken first, spans a change to m_Notice and its write to [migration], so both agree.
+    // The notice: written at start-up and by m_MigrationThread, read by the overlay, seen (SaveNoticeSeen) on the
+    // render thread. m_NoticeMutex guards m_Notice and m_NoticeShown and is never held over a file write (the overlay
+    // takes it each frame). m_NoticeWriteMutex, taken first, spans a change to either and its write to [migration], so
+    // both agree, except that a copied notice once shown is seen in [migration] and not in m_Notice.
     std::mutex m_NoticeWriteMutex;
     std::mutex m_NoticeMutex;
-    fr::MigrationNoticeState m_Notice;
+    fr::MigrationNoticeState m_Notice; // drawn at the window's top until seen
+    bool m_NoticeShown = false;        // m_Notice says settings were copied, and the window showed it this session
     // Render thread only: the first safehouse visit's card, once picked, and the "Got it" button.
     fr::ScreenNotice m_MigrationCard {kMigrationCardSeconds};
     bool m_MigrationCardPicked = false;
