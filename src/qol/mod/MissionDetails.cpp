@@ -1,4 +1,4 @@
-// Mission details (see MissionDetails.h). Engine reads and writes only through the guarded helpers of EntityWalk.h,
+// Mission details (see MissionDetails.h). Entity reads and writes only through the guarded helpers of EntityWalk.h,
 // EntityReads.h and Guard.h, and SafeSizeSet below.
 
 #include "MissionDetails.h"

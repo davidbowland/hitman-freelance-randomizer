@@ -11,7 +11,10 @@
 // screen's background video would touch the details. The size goes through the game's property setter, so that the game
 // lays the container's children out again.
 //
-// No entity is kept and nothing is put back: the entities go with the scene. Every engine read and write is guarded.
+// The normal game shows neither the cards nor the details before a first syndicate is completed. Here the details show
+// then too, once a destination is selected.
+//
+// No entity is kept and nothing is put back: the entities go with the scene. Every entity read and write is guarded.
 
 #include "Feature.h"
 
