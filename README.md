@@ -373,7 +373,7 @@ A newer push cancels an older run, except on `main`, where runs wait their turn.
 
 Each manifest holds the version, the oldest ZHMModSDK the build runs on (`min_sdk`), and the DLL's SHA-256 and size. Each mod has its own: `manifest.json` for Freelancer Randomizer, and `essentials-manifest.json`, `backup-manifest.json`, and `footsteps-manifest.json` for the others. Each mod's updater reads its manifest from the latest stable release, or from the `beta-channel` release on the Beta channel. It downloads the DLL from the release of the version the manifest names, and installs it only if it matches.
 
-A push to `main` also publishes the version `CMakeLists.txt` sets as a pre-release tagged `v<version>` (a patch version, `X.Y.Z` with Z at least 1), and points the `beta-channel` release at each mod's newest build. The pre-release carries only the mods that changed since the last release; when none did, nothing is published. Then it commits the next patch version to `main`.
+A push to `main` also publishes the version `CMakeLists.txt` sets as a pre-release tagged `v<version>` (a patch version, `X.Y.Z` with Z at least 1), and points the `beta-channel` release at each mod's newest build. The pre-release carries only the mods that changed since the last release; when none did, nothing is published and the version stays as it is. Otherwise, it then commits the next patch version to `main`.
 
 **Release minor** in Actions (Run workflow) publishes the next minor version, `X.Y.0`, as the stable release marked Latest, then commits `X.Y.1`. Check the mods to release: it carries those, whether or not they changed, and stops before committing anything if none is checked. A mod you leave out:
 

@@ -54,8 +54,8 @@ newest_tag() {
 }
 
 # The newest X.Y.0 (<kind> --stable) or the newest version of any kind (--prerelease) below <tag>, or
-# nothing. Later tags don't count, so a re-run finds the same one. The one of the release's own kind is
-# what the release is compared with.
+# nothing: what a release of that kind is compared with. Later tags don't count, so a re-run finds the
+# same one.
 previous_tag() {
     local tag="$1" pattern='^v[0-9]+\.[0-9]+\.[0-9]+$'
     if [ "$2" = --stable ]; then
